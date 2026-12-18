@@ -37,3 +37,6 @@ en `sw.js` para que los celulares descarguen la versión nueva.
 - Los mapas usan Esri World Imagery y OpenStreetMap. Para una app comercial conviene contratar
   un proveedor de teselas con licencia (MapTiler, Mapbox, etc.): solo hay que cambiar las dos URL
   `ESRI` / `OSM` al inicio del script y los hosts en `TILE_HOSTS` de `sw.js`.
+
+
+Publicación: cada push a main se despliega solo en Cloudflare (Worker divine-breeze-6be1).
