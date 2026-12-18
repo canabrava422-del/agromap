@@ -1,0 +1,2674 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#14532d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Agromap">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Agromap</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<style>
+:root{
+  --g9:#14532d; --g8:#166534; --g6:#16a34a; --g1:#dcfce7; --g0:#f0fdf4;
+  --ink:#0f172a; --mut:#64748b; --line:#e2e8f0; --bg:#f8fafc; --red:#dc2626; --amber:#f59e0b;
+  --nav:58px; --sat:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-bottom,0px);
+  font-family: system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b1f12;color:var(--ink);overscroll-behavior:none}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+#app{position:fixed;inset:0;display:flex;flex-direction:column}
+#stage{position:relative;z-index:0;isolation:isolate;flex:1;min-height:0;background:#0b1f12}
+#map{position:absolute;inset:0;background:#cbd5d0}
+.leaflet-container{font:inherit}
+.leaflet-control-attribution{font-size:9px!important;max-width:60vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.85}
+
+/* mira */
+#cross{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;pointer-events:none;z-index:500}
+#cross::before,#cross::after{content:"";position:absolute;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.65)}
+#cross::before{left:50%;top:0;bottom:0;width:2px;margin-left:-1px}
+#cross::after{top:50%;left:0;right:0;height:2px;margin-top:-1px}
+#cross i{position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border:2px solid #ffb300;border-radius:50%;background:rgba(255,179,0,.25);z-index:1}
+
+/* ficha de la medición seleccionada (sube desde abajo) */
+#infoSheet{position:absolute;left:0;right:0;bottom:0;z-index:900;background:#fff;border-radius:20px 20px 0 0;box-shadow:0 -6px 22px rgba(0,0,0,.3);padding:0 14px calc(12px + var(--sab));max-height:74%;overflow:hidden;animation:up .2s;border-top:5px solid #ff1493;transition:height .34s cubic-bezier(.22,.9,.28,1),transform .26s ease;will-change:height}
+#infoSheet.dragging{transition:none}
+#infoSheet.scrollable{overflow:auto}
+#infoSheet.closing{transform:translateY(110%)}
+#infoSheet .ihead,#infoSheet .istats,#infoGrab{touch-action:none;-webkit-user-select:none;user-select:none}
+#infoExpand svg{transition:transform .3s}
+#infoSheet.open #infoExpand svg{transform:rotate(180deg)}
+#infoGrab{height:22px;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:grab}
+#infoGrab::before{content:"";width:42px;height:5px;border-radius:3px;background:#cbd5e1}
+.ihead{display:flex;align-items:center;gap:6px}
+.ititle{flex:1;min-width:0;font-size:18px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ihead button{border:0;background:transparent;color:var(--g8);min-width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;padding:0 6px}
+.ihead button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ihead #infoNext{background:var(--g1)}
+.ihead #infoClose{color:var(--mut);font-size:20px}
+.istats{display:flex;gap:28px;padding:4px 2px 6px}
+.istats small{display:block;font-size:12px;color:var(--mut)}
+.istats b{font-size:17px}
+#infoMore{border-top:1px solid var(--line);margin-top:6px;padding-top:10px}
+.iacts{display:flex;gap:8px;margin-bottom:10px}
+.iacts button{flex:1;border:0;border-radius:12px;background:var(--g1);color:var(--g8);font-weight:700;min-height:42px;display:flex;align-items:center;justify-content:center;gap:6px}
+.iacts button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.iacts button.del{background:#fee2e2;color:var(--red)}
+.irow{display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;text-align:left;padding:10px 2px;border-bottom:1px solid var(--line);font-size:14px}
+.irow .dot{width:18px;height:18px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1.5px var(--mut);flex:none}
+.irow .sp{flex:1}
+.irow .mut{color:var(--mut)}
+.irow button{border:0;background:transparent;color:var(--g8);padding:4px;display:flex}
+.irow button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#infoNotes{width:100%;min-height:74px;border:1px solid var(--line);border-radius:12px;padding:10px;font-size:14px;margin-top:10px;resize:none;background:#f8fafc}
+#infoSaveNote{margin-top:6px;border:0;background:transparent;color:var(--amber);font-weight:700;font-size:15px;padding:8px 2px}
+#infoSaveNote:disabled{opacity:.35}
+
+/* barra superior */
+#topbar{position:absolute;z-index:600;left:10px;right:64px;top:calc(10px + var(--sat));display:flex;flex-direction:column;gap:6px;pointer-events:none}
+#searchForm{display:flex;background:#fff;border-radius:14px;box-shadow:0 2px 10px rgba(0,0,0,.3);pointer-events:auto;overflow:hidden}
+#searchForm input{flex:1;min-width:0;border:0;padding:12px 14px;font-size:15px;outline:0;background:transparent}
+#searchForm button{border:0;background:transparent;padding:0 14px;color:var(--g8)}
+#sugg{pointer-events:auto;background:#fff;border-radius:14px;box-shadow:0 2px 10px rgba(0,0,0,.3);max-height:46vh;overflow:auto;-webkit-overflow-scrolling:touch}
+.srow{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer}
+.srow:last-child{border-bottom:0}
+.srow:active{background:var(--g0)}
+.srow .dot{width:14px;height:14px;border-radius:3px;flex:none;border:2px solid rgba(0,0,0,.15)}
+.srow .st{flex:1;min-width:0;line-height:1.25}
+.srow b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srow small{display:block;font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srow .ic{width:20px;height:20px;fill:none;stroke:var(--g8);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.shead{padding:8px 12px 2px;font-size:11px;font-weight:700;letter-spacing:.04em;color:var(--mut);text-transform:uppercase}
+#searchForm #btnFilter{padding:0 12px 0 6px;position:relative}
+#btnFilter.on::after{content:'';position:absolute;top:9px;right:9px;width:9px;height:9px;border-radius:50%;background:#f59e0b;border:2px solid #fff;box-sizing:content-box}
+#btnFilter.on{color:var(--g9)}
+.pills{display:flex;gap:6px;flex-wrap:wrap}
+.pill{pointer-events:none;background:rgba(15,23,42,.82);color:#fff;font-size:12px;padding:5px 10px;border-radius:999px;display:inline-flex;align-items:center;gap:6px}
+.pill.rec{background:rgba(220,38,38,.92)}
+.pill.rec::before{content:"";width:8px;height:8px;border-radius:50%;background:#fff;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.2}}
+
+/* botones flotantes */
+#fabs{position:absolute;z-index:600;right:10px;top:calc(10px + var(--sat));display:flex;flex-direction:column;gap:10px}
+.fab{width:46px;height:46px;border-radius:14px;border:0;background:#fff;color:var(--g8);box-shadow:0 2px 10px rgba(0,0,0,.3);display:grid;place-items:center}
+.fab.on{background:var(--g6);color:#fff}
+.bigbtn{width:100%;border:0;border-radius:14px;background:var(--g8);color:#fff;font-weight:700;font-size:16px;min-height:54px;display:flex;align-items:center;justify-content:center;gap:8px;margin-top:8px}
+.bigbtn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pill.act{pointer-events:auto;background:var(--g8);border:0;font-weight:600}
+.pill.draw{background:rgba(22,101,52,.92)}
+
+/* panel inferior */
+#panel{background:#fff;border-radius:18px 18px 0 0;box-shadow:0 -4px 18px rgba(0,0,0,.25);padding:10px 12px 8px;z-index:700;position:relative}
+#seg{display:flex;background:var(--g1);border-radius:10px;padding:3px;gap:3px;margin-bottom:8px}
+#seg button{flex:1;border:0;background:transparent;padding:7px 0;border-radius:8px;font-weight:600;font-size:14px;color:var(--g8)}
+#seg button.on{background:var(--g8);color:#fff}
+#result{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;min-height:62px}
+#rMain{cursor:pointer;min-width:0}
+.rlabel{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--mut)}
+.rvalue{font-size:34px;font-weight:800;line-height:1.05;color:var(--g9);white-space:nowrap}
+.rvalue small{font-size:16px;font-weight:700;margin-left:3px;color:var(--g8)}
+.ralt{font-size:12px;color:var(--mut)}
+.rside{text-align:right;font-size:13px;line-height:1.5;color:var(--ink)}
+.rside b{color:var(--mut);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.05em;margin-right:4px}
+#hint{font-size:13px;color:var(--mut);padding:2px 0 4px}
+#warn{background:#fef3c7;color:#92400e;border-radius:8px;padding:6px 10px;font-size:12.5px;margin:6px 0 0}
+#editBanner{background:#e0f2fe;color:#075985;border-radius:8px;padding:6px 10px;font-size:12.5px;margin:0 0 6px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+#editBanner button{border:0;background:transparent;color:#075985;font-weight:700;font-size:12.5px}
+#btnAddCross{width:100%;margin:8px 0 0;padding:13px;border:0;border-radius:12px;background:var(--g6);color:#fff;font-weight:700;font-size:16px}
+#tools{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:8px}
+.tbtn{border:0;background:var(--bg);border-radius:12px;padding:8px 2px 6px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:600;color:var(--g9);min-height:54px}
+.tbtn:disabled{opacity:.35}
+.tbtn.on{background:var(--red);color:#fff}
+.tbtn.primary{background:var(--g8);color:#fff}
+.tbtn.primary:disabled{background:var(--g8)}
+
+/* navegación */
+#nav{display:flex;background:#fff;border-top:1px solid var(--line);height:calc(var(--nav) + var(--sab));padding-bottom:var(--sab);z-index:800;position:relative}
+#nav button{flex:1;border:0;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:600;color:var(--mut)}
+#nav button.on{color:var(--g8)}
+
+/* vistas */
+.hrow{display:flex;align-items:center;gap:4px}
+.hrow .htitle{flex:1;min-width:0;margin-left:4px}
+.hrow h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hbtn{flex:none;width:42px;height:42px;border:0;background:transparent;color:#fff;border-radius:50%;display:grid;place-items:center}
+.hbtn:active{background:rgba(255,255,255,.18)}
+.hbtn[hidden]{display:none}
+.hbtn svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.grp{padding:0}
+.grow{display:flex;align-items:center;gap:6px;padding:0 4px 0 16px;min-height:66px;background:#fff;border-bottom:1px solid var(--line);cursor:pointer}
+.grow:active{background:var(--g0)}
+.gdot{flex:none;width:24px;height:24px;border-radius:50%;margin-right:10px}
+.gname{flex:1;min-width:0;font-size:17px;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gcnt{flex:none;font-size:16px;color:var(--mut);margin-right:2px;font-variant-numeric:tabular-nums}
+.gbtn{flex:none;width:44px;height:48px;border:0;background:transparent;color:var(--mut);display:grid;place-items:center;border-radius:12px}
+.gbtn:active{background:var(--line)}
+.gbtn svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.grow.off .gname,.grow.off .gcnt{opacity:.45}
+.grow.off .gdot{opacity:.4}
+.gtotal{padding:14px 16px;font-size:13px;color:var(--mut)}
+.dscreen{flex:1;min-height:0;display:flex;flex-direction:column}
+#trashScreen{position:absolute;inset:0;z-index:950;background:var(--bg,#f1f5f2);display:flex;flex-direction:column;animation:up .2s}
+#trashScreen .vhead{display:flex;align-items:center;gap:8px}
+#trashScreen .vhead .tt{flex:1;min-width:0}
+#trashBack{border:0;background:transparent;color:#fff;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;margin-left:-8px}
+#trashBack svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#trashTools{display:flex;gap:8px;padding:10px 12px 0}
+#trashTools .btn{flex:1;min-height:42px}
+.trw{background:#fff;border:1px solid var(--line);border-radius:16px;padding:10px 12px;margin:10px 12px 0}
+.trw b{display:block;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trw small{display:block;color:var(--mut);font-size:12.5px;margin-top:2px}
+.trw .ra{display:flex;gap:8px;margin-top:8px}
+.trw .ra button{flex:1;border:0;border-radius:10px;min-height:38px;font-weight:700;background:var(--g1);color:var(--g8)}
+.trw .ra button.x{flex:none;padding:0 14px;background:#fee2e2;color:var(--red)}
+#trashEmpty{padding:48px 24px;text-align:center;color:var(--mut)}
+.dscreen[hidden]{display:none}
+.menu{display:flex;flex-direction:column;margin:0 -4px}
+.menu button{display:flex;align-items:center;gap:12px;border:0;background:transparent;text-align:left;padding:13px 6px;font-size:16px;color:var(--ink);border-bottom:1px solid var(--line)}
+.menu button:last-child{border-bottom:0}
+.menu button.red{color:var(--red)}
+.menu svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.view{position:absolute;left:0;right:0;top:0;bottom:calc(var(--nav) + var(--sab));background:var(--bg);z-index:750;display:flex;flex-direction:column}
+.vhead{background:var(--g9);color:#fff;padding:calc(14px + var(--sat)) 16px 12px}
+.vhead h2{margin:0;font-size:20px}
+.vhead .sub{font-size:13px;opacity:.8;margin-top:2px}
+.vtools{display:flex;gap:8px;padding:10px 12px;background:#fff;border-bottom:1px solid var(--line)}
+.vtools input[type=search]{flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:14px;background:var(--bg)}
+.vbody{flex:1;overflow:auto;padding:12px;-webkit-overflow-scrolling:touch}
+.btn{border:0;border-radius:10px;padding:10px 14px;font-weight:700;font-size:14px;background:var(--g8);color:#fff;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn.ghost{background:#fff;color:var(--g8);border:1px solid var(--line)}
+.btn.danger{background:var(--red)}
+.btn.small{padding:7px 10px;font-size:13px}
+.btn:disabled{opacity:.45}
+.empty{text-align:center;color:var(--mut);padding:50px 20px;font-size:14px;line-height:1.5}
+
+.trow{display:flex;gap:12px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:16px;padding:8px;margin-bottom:10px;cursor:pointer}
+.trow:active{background:var(--g0)}
+.tth{width:84px;height:84px;border-radius:14px;overflow:hidden;background:#2b3a33;flex:none;position:relative}
+.tth img,.tth canvas{width:100%;height:100%;display:block;object-fit:cover}
+.ttx{flex:1;min-width:0}
+.ttx b{display:block;font-size:17px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
+.ttx .tl{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--mut);margin-top:4px}
+.ttx .tl svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#detailScreen.thumbs #selBar{display:none}
+#btnViewMode{flex:none;padding:0 12px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;display:flex;gap:10px;align-items:flex-start}
+.card .chk{padding-top:2px}
+.card input[type=checkbox]{width:20px;height:20px;accent-color:var(--g8)}
+.cbody{flex:1;min-width:0}
+.ctitle{font-weight:700;font-size:15px;display:flex;align-items:center;gap:7px;word-break:break-word}
+.dot{width:12px;height:12px;border-radius:50%;flex:none;display:inline-block}
+.cmain{font-size:22px;font-weight:800;color:var(--g9);margin-top:2px}
+.csub{font-size:12px;color:var(--mut);margin-top:2px}
+.cnote{font-size:13px;color:var(--ink);margin-top:5px;white-space:pre-wrap;word-break:break-word}
+.cacts{display:flex;gap:6px;margin-top:9px;flex-wrap:wrap}
+.cacts button{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:7px 10px;font-size:12px;font-weight:600;display:flex;align-items:center;gap:5px;color:var(--g9)}
+.cacts button.del{color:var(--red)}
+.cacts svg.i{width:16px;height:16px}
+
+/* ajustes */
+.sec{font-size:12px;font-weight:800;color:var(--mut);letter-spacing:.07em;text-transform:uppercase;margin:16px 4px 6px}
+.sec:first-child{margin-top:2px}
+.group{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line);font-size:14px}
+.row:last-child{border-bottom:0}
+.row.col{flex-direction:column;align-items:stretch;gap:8px}
+.row select{border:1px solid var(--line);border-radius:8px;padding:7px 8px;background:var(--bg);max-width:55%}
+.row small{color:var(--mut);font-size:12px;line-height:1.4}
+.sw input{appearance:none;-webkit-appearance:none;width:46px;height:28px;border-radius:99px;background:#cbd5e1;position:relative;flex:none;transition:.15s;border:0}
+.sw input::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:.15s;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.sw input:checked{background:var(--g6)}
+.sw input:checked::after{left:21px}
+.about{text-align:center;color:var(--mut);font-size:12px;margin:18px 0 6px;line-height:1.5}
+
+/* hojas / diálogos */
+#sheetRoot{position:absolute;inset:0;z-index:2000;pointer-events:none}
+.backdrop{position:absolute;inset:0;background:rgba(2,6,23,.5);pointer-events:auto;display:flex;align-items:flex-end;justify-content:center;animation:fade .15s}
+@keyframes fade{from{opacity:0}}
+.sheet{background:#fff;width:100%;max-width:560px;border-radius:20px 20px 0 0;padding:16px 16px calc(14px + var(--sab));max-height:88%;overflow:auto;animation:up .18s}
+@keyframes up{from{transform:translateY(30px)}}
+.sheet h3{margin:0 0 4px;font-size:18px}
+.sheet p{margin:6px 0 12px;color:var(--mut);font-size:14px;line-height:1.45}
+.sheet .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+.field{display:block;margin:10px 0}
+.field span{display:block;font-size:12px;font-weight:700;color:var(--mut);margin-bottom:4px}
+.field input,.field textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:15px;background:var(--bg)}
+.colors{display:flex;gap:10px;margin-top:4px}
+.colors label{position:relative}
+.colors input{position:absolute;opacity:0}
+.colors i{display:block;width:32px;height:32px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px var(--line)}
+.colors input:checked + i{box-shadow:0 0 0 3px var(--ink)}
+.xrow{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.xrow:last-child{border-bottom:0}
+.xrow .t{flex:1;min-width:0}
+.xrow .t b{display:block;font-size:15px}
+.xrow .t small{color:var(--mut);font-size:12px}
+.xrow button{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 10px;display:flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:var(--g9)}
+.xrow button svg.i{width:16px;height:16px}
+.progress{height:10px;background:var(--line);border-radius:99px;overflow:hidden;margin:10px 0}
+.progress i{display:block;height:100%;width:0;background:var(--g6);transition:width .15s}
+
+#toast{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--nav) + var(--sab) + 12px);background:rgba(15,23,42,.94);color:#fff;padding:10px 16px;border-radius:12px;font-size:13.5px;max-width:88%;text-align:center;z-index:3000;pointer-events:none;opacity:0;transition:opacity .2s}
+#toast.show{opacity:1}
+
+/* marcadores */
+.vtx-wrap{background:transparent;border:0}
+.vtx{width:16px;height:16px;margin:7px;border-radius:50%;background:#fff;border:3px solid #ff9800;box-shadow:0 0 0 1.5px rgba(0,0,0,.55)}
+.vtx.first{border-color:#16a34a}
+.vtx.last{background:#ff9800;border-color:#fff}
+.seglabel{background:transparent;border:0;pointer-events:none}
+.seglabel span{display:inline-block;transform:translate(-50%,-50%);background:rgba(255,255,255,.92);color:#0f172a;font-size:10.5px;font-weight:700;padding:1px 5px;border-radius:6px;white-space:nowrap;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+.slabel{background:transparent;border:0;pointer-events:none}
+.slabel span{display:inline-block;transform:translate(-50%,-50%);color:#fff;font-size:11px;font-weight:800;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;white-space:nowrap;max-width:160px;overflow:hidden;text-overflow:ellipsis}
+.you{width:18px;height:18px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 2px rgba(37,99,235,.35),0 1px 5px rgba(0,0,0,.5)}
+.pop{font-size:13px;line-height:1.5;text-align:center}
+
+/* carpetas */
+.chips{display:flex;gap:8px;overflow-x:auto;padding:10px 12px 8px;background:#fff;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid var(--line);background:var(--bg);color:var(--g9);border-radius:999px;padding:7px 12px;font-size:13px;font-weight:600;white-space:nowrap}
+.chip b{font-weight:700;color:var(--mut);margin-left:2px}
+.chip.on{background:var(--g8);border-color:var(--g8);color:#fff}
+.chip.on b{color:#bbf7d0}
+.chip.add{border-style:dashed;color:var(--g8)}
+.ftools{display:flex;align-items:center;gap:8px;padding:0 12px 8px;background:#fff;font-size:13px;font-weight:700;color:var(--g9);flex-wrap:wrap}
+.sp{flex:1}
+.selbar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--g0);border-top:1px solid var(--line);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.allchk{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:700;color:var(--g9)}
+.allchk input,.rad input{width:22px;height:22px;accent-color:var(--g8);flex:none}
+.ftag{display:inline-block;background:var(--g1);color:var(--g8);border-radius:999px;padding:1px 8px;font-size:11px;font-weight:700;margin-left:2px}
+.radlist{display:flex;flex-direction:column}
+.rad{display:flex;align-items:center;gap:12px;padding:11px 2px;border-bottom:1px solid var(--line);font-size:15px}
+.rad:last-child{border-bottom:0}
+.rad small{color:var(--mut)}
+.field select{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:15px;background:var(--bg)}
+
+/* banner de instalación */
+.ibar{pointer-events:auto;background:#fff;border-radius:14px;box-shadow:0 2px 10px rgba(0,0,0,.3);padding:10px 12px;display:flex;align-items:center;gap:10px;font-size:13px;line-height:1.35}
+.ibar img{width:36px;height:36px;border-radius:9px;flex:none}
+.ibar .tx{flex:1;min-width:0}
+.ibar .tx b{display:block;font-size:14px}
+.ibar .btn{padding:8px 12px;font-size:13px}
+.ibar .x{border:0;background:transparent;font-size:22px;line-height:1;color:var(--mut);padding:0 4px}
+
+/* panel compacto: deja más mapa para dibujar */
+#panel{padding:8px 12px 6px}
+#seg{margin-bottom:6px;padding:2px}
+#seg button{padding:5px 0;font-size:13.5px}
+#result{min-height:0;align-items:center}
+.rrow{display:flex;align-items:baseline;gap:8px}
+.rvalue{font-size:28px}
+.rvalue small{font-size:14px}
+.rside{font-size:12.5px;line-height:1.35}
+#hint{font-size:12px;padding:0 0 2px;line-height:1.3}
+#hint:empty{display:none}
+.bigbtn{min-height:46px;margin-top:6px;font-size:15px}
+#tools{margin-top:6px;gap:5px}
+.tbtn{min-height:46px;padding:6px 2px 4px;gap:2px;font-size:10.5px}
+#warn{margin:4px 0 0;padding:4px 8px;font-size:12px}
+body:not(.measuring) #seg,body:not(.measuring) #result,body:not(.measuring) #hint,body:not(.measuring) #warn,body:not(.measuring) #editBanner{display:none}
+body.measuring #quoteMeasure{display:none}
+.ralt{display:none}
+.rside div{white-space:nowrap}
+#rMain.long .rvalue{font-size:21px}
+#rMain.long .rvalue small{font-size:12px}
+body.measuring #panel{padding-top:6px}
+/* pantallas bajas (celular en horizontal) */
+.quote{font-size:12px;font-style:italic;color:var(--mut);text-align:center;line-height:1.35;padding:4px 14px 2px}
+.quote[hidden]{display:none}
+.quote.foot{padding:22px 24px 28px}
+@media (max-height:520px){
+  .quote{display:none}
+  :root{--nav:44px}
+  #panel{padding:6px 10px 4px}
+  #seg{margin-bottom:4px}
+  #seg button{padding:4px 0;font-size:13px}
+  #result{min-height:0}
+  .rvalue{font-size:26px}
+  #hint,#rAlt{display:none!important}
+  #tools{margin-top:4px}
+  .tbtn{flex-direction:row;justify-content:center;gap:5px;min-height:38px;padding:4px;font-size:12px}
+  .tbtn svg.i{width:18px;height:18px}
+  #nav button{flex-direction:row;gap:6px;font-size:12px}
+  #btnAddCross{padding:8px;margin-top:4px}
+  .vhead{padding-top:calc(8px + var(--sat));padding-bottom:6px}
+}
+</style>
+</head>
+<body>
+<!-- iconos -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/></symbol>
+    <symbol id="i-gps" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/></symbol>
+    <symbol id="i-walk" viewBox="0 0 24 24"><circle cx="13" cy="4" r="2"/><path d="M8 21l2.5-6.5L13 17v4M10.5 14.5L11 9l4 1.5 2.5 3.5M9 10l-3 3"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></symbol>
+    <symbol id="i-cross" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/></symbol>
+    <symbol id="i-tap" viewBox="0 0 24 24"><path d="M8 13V6a2 2 0 1 1 4 0v5"/><path d="M12 11a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0v4a6 6 0 0 1-6 6h-2a6 6 0 0 1-5-3l-3-5a2 2 0 0 1 3-2l2 2"/></symbol>
+    <symbol id="i-locate" viewBox="0 0 24 24"><path d="M3 11l18-8-8 18-2-8z"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/></symbol>
+    <symbol id="i-measure" viewBox="0 0 24 24"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></symbol>
+    <symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M1 12s4-7 11-7c2 0 3.8.6 5.3 1.5M23 12s-4 7-11 7c-2 0-3.8-.6-5.3-1.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/></symbol>
+    <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.5-2-.6-1.2.2-2.5 1.7-2.5H18a3 3 0 0 0 3-3A9 9 0 0 0 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></symbol>
+    <symbol id="i-cards" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/></symbol>
+    <symbol id="i-area" viewBox="0 0 24 24"><path d="M4 8l6-4 9 3-2 9-8 4-5-6z" stroke-dasharray="2.5 2.5"/></symbol>
+    <symbol id="i-perim" viewBox="0 0 24 24"><path d="M4 6v12h12M4 6h6M16 18v-6" stroke-dasharray="2.5 2"/><path d="M14 4l5 5-5 5"/></symbol>
+    <symbol id="i-ruler" viewBox="0 0 24 24"><path d="M3 17L17 3l4 4L7 21zM7 13l2 2M10 10l2 2M13 7l2 2"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><circle cx="12" cy="10" r="3"/><path d="M12 21s7-6.5 7-11a7 7 0 0 0-14 0c0 4.5 7 11 7 11z"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M4 21h16"/></symbol>
+  </defs>
+</svg>
+
+<div id="app">
+  <div id="stage">
+    <div id="map"></div>
+    <div id="cross" hidden><i></i></div>
+
+    <div id="topbar">
+      <form id="searchForm" autocomplete="off">
+        <input id="q" type="search" placeholder="Buscar lugar, medición o coordenadas" enterkeyhint="search" aria-label="Buscar lugar o medición">
+        <button type="submit" aria-label="Buscar"><svg class="i"><use href="#i-search"/></svg></button>
+        <button type="button" id="btnFilter" aria-label="Filtrar mediciones por carpeta"><svg class="i"><use href="#i-filter"/></svg></button>
+      </form>
+      <div id="sugg" hidden></div>
+      <div class="ibar" id="installBar" hidden>
+        <img src="icons/icon-192.png" alt="">
+        <div class="tx"><b>Instala la app</b><span id="installMsg">Úsala como una app más, también sin internet.</span></div>
+        <button class="btn" id="installGo">Instalar</button>
+        <button class="x" id="installX" aria-label="Cerrar">×</button>
+      </div>
+      <div class="pills">
+        <span class="pill" id="netPill" hidden>Sin conexión · solo mapas guardados</span>
+        <span class="pill" id="gpsPill" hidden></span>
+        <span class="pill draw" id="drawPill" hidden>✏ Midiendo · toca el mapa para marcar puntos</span>
+        <button class="pill act" id="grpBanner" hidden></button>
+      </div>
+    </div>
+
+    <div id="fabs">
+      <button class="fab" id="fabDraw" aria-label="Activar o desactivar la medición"><svg class="i"><use href="#i-edit"/></svg></button>
+      <button class="fab" id="fabLayer" aria-label="Tipo de mapa"><svg class="i"><use href="#i-layers"/></svg></button>
+      <button class="fab" id="fabNorth" hidden aria-label="Volver al norte"><svg class="i" id="northSvg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" stroke-width="1.5"/><path d="M12 4.5l3 7.5h-6z" fill="#dc2626" stroke="#dc2626" stroke-width="1"/><path d="M12 19.5l-3-7.5h6z" fill="#94a3b8" stroke="#94a3b8" stroke-width="1"/></svg></button>
+      <button class="fab" id="fabLoc" aria-label="Mi ubicación"><svg class="i"><use href="#i-locate"/></svg></button>
+    </div>
+  </div>
+
+  <section id="panel">
+    <div id="editBanner" hidden><span id="editText"></span><button id="btnCancelEdit">Cancelar</button></div>
+    <div id="seg" role="tablist">
+      <button data-mode="area" class="on">Área</button>
+      <button data-mode="dist">Distancia</button>
+    </div>
+    <div id="result">
+      <div id="rMain" role="button" title="Toca para cambiar la unidad">
+        <div class="rlabel" id="rLabel">ÁREA</div>
+        <div class="rrow"><div class="rvalue"><span id="rVal">0</span><small id="rUnit">ha</small></div><div class="ralt" id="rAlt"></div></div>
+      </div>
+      <div class="rside">
+        <div><b id="rSecLabel">Perímetro</b><span id="rSec">—</span></div>
+        <div><b>Puntos</b><span id="rN">0</span></div>
+      </div>
+    </div>
+    <div id="hint"></div>
+    <div id="warn" hidden></div>
+    <button id="btnAddCross" hidden>＋ Agregar punto en la mira</button>
+    <div id="tools">
+      <button class="tbtn" id="btnUndo"><svg class="i"><use href="#i-undo"/></svg>Deshacer</button>
+      <button class="tbtn" id="btnGps"><svg class="i"><use href="#i-gps"/></svg>+ GPS</button>
+      <button class="tbtn" id="btnWalk"><svg class="i"><use href="#i-walk"/></svg>Caminar</button>
+      <button class="tbtn" id="btnClear"><svg class="i"><use href="#i-trash"/></svg>Limpiar</button>
+      <button class="tbtn primary" id="btnSave"><svg class="i"><use href="#i-save"/></svg>Guardar</button>
+    </div>
+    <div class="quote" id="quoteMeasure" hidden></div>
+  </section>
+
+  <div id="infoSheet" hidden>
+    <div id="infoGrab" aria-label="Mostrar más información"></div>
+    <div class="ihead">
+      <div class="ititle" id="infoName"></div>
+      <button id="infoNext" hidden aria-label="Siguiente medición superpuesta"></button>
+      <button id="infoExpand" aria-label="Más información"><svg><use href="#i-expand"/></svg></button>
+      <button id="infoShare" aria-label="Compartir"><svg><use href="#i-share"/></svg></button>
+      <button id="infoClose" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="istats"><div><small id="infoL1">Área</small><b id="infoV1"></b></div><div><small id="infoL2">Perímetro</small><b id="infoV2"></b></div></div>
+    <div id="infoMore">
+      <div class="iacts">
+        <button id="infoEdit"><svg><use href="#i-edit"/></svg>Editar</button>
+        <button id="infoDel" class="del"><svg><use href="#i-trash"/></svg>Borrar</button>
+      </div>
+      <button class="irow" id="infoFolder"><span>Asignar grupo</span><span class="sp"></span><i class="dot" id="infoDot"></i><span class="mut" id="infoFolderName"></span></button>
+      <div class="irow"><span class="mut" id="infoCoords"></span><span class="sp"></span><button id="infoCopy" aria-label="Copiar coordenadas"><svg><use href="#i-copy"/></svg></button></div>
+      <div class="irow mut" id="infoDate"></div>
+      <textarea id="infoNotes" placeholder="Añade lo que importa: un trabajo, una idea o una nota" maxlength="1000"></textarea>
+      <button id="infoSaveNote" disabled>Guardar nota</button>
+    </div>
+  </div>
+
+  <section id="trashScreen" hidden>
+    <div class="vhead"><button id="trashBack" aria-label="Volver"><svg><use href="#i-back"/></svg></button><div class="tt"><h2>Papelera</h2><div class="sub" id="trashSub"></div></div></div>
+    <div id="trashTools"><button class="btn" id="trashRestoreAll">Restaurar todo</button><button class="btn ghost" id="trashEmptyBtn" style="color:var(--red)">Vaciar papelera</button></div>
+    <div class="vbody" id="trashBody" style="padding-bottom:18px"></div>
+  </section>
+
+  <nav id="nav">
+    <button data-tab="measure" class="on"><svg class="i"><use href="#i-measure"/></svg>Medir</button>
+    <button data-tab="list"><svg class="i"><use href="#i-list"/></svg>Guardadas</button>
+    <button data-tab="settings"><svg class="i"><use href="#i-settings"/></svg>Ajustes</button>
+  </nav>
+
+  <!-- Guardadas -->
+  <section id="viewList" class="view" hidden>
+    <div class="vhead hrow">
+      <button class="hbtn" id="btnBack" aria-label="Volver" hidden><svg><use href="#i-back"/></svg></button>
+      <div class="htitle"><h2 id="listTitle">Carpetas</h2><div class="sub" id="listSub"></div></div>
+      <button class="hbtn" id="btnHSearch" aria-label="Buscar mediciones"><svg><use href="#i-search"/></svg></button>
+      <button class="hbtn" id="btnHExport" aria-label="Exportar todo"><svg><use href="#i-share"/></svg></button>
+      <button class="hbtn" id="btnHAdd" aria-label="Nueva carpeta"><svg><use href="#i-plus"/></svg></button>
+      <button class="hbtn" id="btnHMap" aria-label="Ver en el mapa" hidden><svg><use href="#i-map"/></svg></button>
+      <button class="hbtn" id="btnHMenu" aria-label="Opciones de la carpeta" hidden><svg><use href="#i-dots"/></svg></button>
+    </div>
+    <div class="vbody grp" id="grpScreen"></div>
+    <div class="dscreen" id="detailScreen" hidden>
+      <div class="vtools">
+        <input id="listQ" type="search" placeholder="Buscar por nombre o nota">
+        <button class="btn ghost" id="btnViewMode" aria-label="Cambiar vista"><svg class="i" style="width:20px;height:20px"><use id="btnViewIcon" href="#i-list"/></svg></button>
+        <button class="btn" id="btnExportSel"><svg class="i" style="width:18px;height:18px"><use href="#i-share"/></svg><span id="btnExportTxt">Exportar</span></button>
+      </div>
+      <div class="selbar" id="selBar">
+        <label class="allchk"><input type="checkbox" id="chkAll"><span id="selCount">Seleccionar todas</span></label>
+        <span class="sp"></span>
+        <button class="btn small" id="btnMove"><svg class="i" style="width:16px;height:16px"><use href="#i-folder"/></svg>Mover</button>
+        <button class="btn small danger" id="btnDelSel">Eliminar</button>
+      </div>
+      <div class="vbody" id="listBody"></div>
+    </div>
+  </section>
+
+  <!-- Ajustes -->
+  <section id="viewSettings" class="view" hidden>
+    <div class="vhead"><h2>Ajustes</h2><div class="sub">Todo se guarda solo en este dispositivo</div></div>
+    <div class="vbody">
+      <div class="sec">Medición</div>
+      <div class="group">
+        <label class="row"><span>Unidad de área</span>
+          <select data-set="areaUnit">
+            <option value="ha">Hectáreas (ha)</option><option value="m2">Metros² (m²)</option>
+            <option value="km2">Kilómetros² (km²)</option><option value="ac">Acres</option><option value="ft2">Pies² (ft²)</option>
+          </select></label>
+        <label class="row"><span>Distancias</span>
+          <select data-set="distSystem"><option value="metric">Metros / km</option><option value="imperial">Pies / millas</option></select></label>
+        <label class="row"><span>Distancia entre puntos al caminar</span>
+          <select data-set="minStep"><option value="2">2 m</option><option value="3">3 m</option><option value="5">5 m</option><option value="10">10 m</option></select></label>
+        <label class="row sw"><span>Mantener pantalla encendida al caminar</span><input type="checkbox" data-set="keepAwake"></label>
+      </div>
+
+      <div class="sec">Mapa</div>
+      <div class="group">
+        <label class="row"><span>Detalle máximo del satélite<small style="display:block;color:var(--mut);font-size:12px">Si ves «Map data not yet available», baja a 17</small></span>
+          <select data-set="satZoom"><option value="16">Zoom 16 (seguro)</option><option value="17">Zoom 17 (recomendado)</option><option value="18">Zoom 18</option><option value="19">Zoom 19 (máximo)</option></select></label>
+        <label class="row sw"><span>Mostrar mediciones guardadas</span><input type="checkbox" data-set="showSaved"></label>
+        <label class="row sw"><span>Mostrar frase motivadora del día</span><input type="checkbox" data-set="showQuote"></label>
+        <label class="row sw"><span>Girar el mapa con dos dedos<small style="display:block;color:var(--mut);font-size:12px">Gira los dedos sobre el mapa; el botón de brújula vuelve al norte</small></span><input type="checkbox" data-set="rotateMap"></label>
+        <label class="row sw"><span>Mostrar nombre de cada lote</span><input type="checkbox" data-set="showNames"></label>
+        <label class="row sw"><span>Mostrar longitud de los lados</span><input type="checkbox" data-set="showLabels"></label>
+        <div class="row col">
+          <button class="btn" id="btnDlArea"><svg class="i" style="width:18px;height:18px"><use href="#i-download"/></svg>Descargar zona visible para usar sin internet</button>
+          <small id="tileInfo">Los mapas que ves con internet se guardan solos. Acerca el mapa a tu lote (zoom 15 o más) y descarga la zona antes de ir al campo.</small>
+          <button class="btn ghost" id="btnClearTiles">Borrar mapas descargados</button>
+        </div>
+      </div>
+
+      <div class="sec">Datos</div>
+      <div class="group">
+        <div class="row col">
+          <button class="btn" id="btnBackup"><svg class="i" style="width:18px;height:18px"><use href="#i-download"/></svg>Respaldar todo (.json)</button>
+          <button class="btn ghost" id="btnImport"><svg class="i" style="width:18px;height:18px"><use href="#i-upload"/></svg>Importar (.kml, .kmz, .geojson, .json)</button>
+          <button class="btn ghost" id="btnTrash"><svg class="i" style="width:18px;height:18px"><use href="#i-trash"/></svg><span id="btnTrashTxt">Papelera</span></button>
+          <button class="btn ghost" id="btnDedup"><svg class="i" style="width:18px;height:18px"><use href="#i-folder"/></svg>Quitar mediciones repetidas</button>
+          <button class="btn ghost" id="btnWipe" style="color:var(--red)">Borrar todas las mediciones</button>
+          <small id="storageInfo"></small>
+        </div>
+      </div>
+
+      <div class="sec">Instalar</div>
+      <div class="group">
+        <div class="row col">
+          <button class="btn" id="btnInstall" hidden>Instalar la app en este dispositivo</button>
+          <small id="installHint">Para usarla como app: en Android abre el menú ⋮ del navegador → «Instalar app». En iPhone: botón Compartir → «Añadir a pantalla de inicio».</small>
+        </div>
+      </div>
+      <p class="about">Agromap · v1.19.2<br>Área calculada sobre el elipsoide WGS84. La precisión depende del GPS (normalmente ±3 a ±10 m en cada punto).</p>
+    </div>
+  </section>
+
+  <div id="sheetRoot"></div>
+  <div id="toast"></div>
+  <input type="file" id="fileIn" accept=".json,.geojson,.kml,.kmz,application/json,application/geo+json,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz,text/xml" hidden>
+</div>
+
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/leaflet-rotate.js"></script>
+<script>
+'use strict';
+/* ====================================================================
+ *  Utilidades
+ * ==================================================================== */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const D2R = Math.PI / 180;
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const COLORS = ['#16a34a', '#2563eb', '#f59e0b', '#dc2626', '#9333ea', '#0891b2'];
+
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) {
+    try { localStorage.setItem(k, JSON.stringify(v)); return true; }
+    catch (e) { toast('No se pudo guardar: almacenamiento lleno'); return false; }
+  },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+};
+
+let toastT;
+function toast(msg, ms = 2600) {
+  const t = $('#toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms);
+}
+const nf = (d) => new Intl.NumberFormat('es-PE', { minimumFractionDigits: d, maximumFractionDigits: d });
+const fmt = (n, d) => nf(d).format(n);
+const fmtDate = (ts) => new Date(ts).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' });
+const slug = (s) => (String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9 ._-]/g, '').trim().replace(/\s+/g, '_') || 'parcela').slice(0, 60);
+const stamp = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`; };
+
+/* ====================================================================
+ *  Geodesia: área y distancias sobre el elipsoide WGS84
+ * ==================================================================== */
+const WGS = { a: 6378137, f: 1 / 298.257223563 };
+WGS.b = WGS.a * (1 - WGS.f);
+WGS.e2 = WGS.f * (2 - WGS.f);
+WGS.e = Math.sqrt(WGS.e2);
+// Latitud autálica: proyección que conserva áreas del elipsoide sobre una esfera.
+function qOf(s) {
+  const e = WGS.e, e2 = WGS.e2;
+  return (1 - e2) * (s / (1 - e2 * s * s) - (1 / (2 * e)) * Math.log((1 - e * s) / (1 + e * s)));
+}
+const QP = qOf(1);
+const RQ2 = WGS.a * WGS.a * QP / 2; // radio autálico al cuadrado
+
+function polygonArea(pts) {
+  const n = pts.length;
+  if (n < 3) return 0;
+  const s = pts.map((p) => qOf(Math.sin(p.lat * D2R)) / QP);
+  let sum = 0;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    let dl = (pts[j].lng - pts[i].lng) * D2R;
+    if (dl > Math.PI) dl -= 2 * Math.PI; else if (dl < -Math.PI) dl += 2 * Math.PI;
+    sum += dl * (2 + s[i] + s[j]);
+  }
+  return Math.abs(sum * RQ2 / 2);
+}
+
+function haversine(p1, p2) {
+  const R = 6371008.8;
+  const dφ = (p2.lat - p1.lat) * D2R, dλ = (p2.lng - p1.lng) * D2R;
+  const a = Math.sin(dφ / 2) ** 2 + Math.cos(p1.lat * D2R) * Math.cos(p2.lat * D2R) * Math.sin(dλ / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+// Fórmula inversa de Vincenty (precisión de milímetros)
+function dist(p1, p2) {
+  const { a, b, f } = WGS;
+  let L = (p2.lng - p1.lng) * D2R;
+  if (L > Math.PI) L -= 2 * Math.PI; else if (L < -Math.PI) L += 2 * Math.PI;
+  const U1 = Math.atan((1 - f) * Math.tan(p1.lat * D2R)), U2 = Math.atan((1 - f) * Math.tan(p2.lat * D2R));
+  const sU1 = Math.sin(U1), cU1 = Math.cos(U1), sU2 = Math.sin(U2), cU2 = Math.cos(U2);
+  let lam = L, lamP, it = 0, sinS, cosS, sig, cos2a, cos2sm, C;
+  do {
+    const sl = Math.sin(lam), cl = Math.cos(lam);
+    const t1 = cU2 * sl, t2 = cU1 * sU2 - sU1 * cU2 * cl;
+    sinS = Math.sqrt(t1 * t1 + t2 * t2);
+    if (sinS === 0) return 0;
+    cosS = sU1 * sU2 + cU1 * cU2 * cl;
+    sig = Math.atan2(sinS, cosS);
+    const sinA = cU1 * cU2 * sl / sinS;
+    cos2a = 1 - sinA * sinA;
+    cos2sm = cos2a !== 0 ? cosS - 2 * sU1 * sU2 / cos2a : 0;
+    C = f / 16 * cos2a * (4 + f * (4 - 3 * cos2a));
+    lamP = lam;
+    lam = L + (1 - C) * f * sinA * (sig + C * sinS * (cos2sm + C * cosS * (-1 + 2 * cos2sm * cos2sm)));
+  } while (Math.abs(lam - lamP) > 1e-12 && ++it < 100);
+  if (it >= 100) return haversine(p1, p2);
+  const u2 = cos2a * (a * a - b * b) / (b * b);
+  const A = 1 + u2 / 16384 * (4096 + u2 * (-768 + u2 * (320 - 175 * u2)));
+  const B = u2 / 1024 * (256 + u2 * (-128 + u2 * (74 - 47 * u2)));
+  const ds = B * sinS * (cos2sm + B / 4 * (cosS * (-1 + 2 * cos2sm * cos2sm) - B / 6 * cos2sm * (-3 + 4 * sinS * sinS) * (-3 + 4 * cos2sm * cos2sm)));
+  return b * A * (sig - ds);
+}
+
+function pathLength(pts, close) {
+  let s = 0;
+  for (let i = 0; i < pts.length - 1; i++) s += dist(pts[i], pts[i + 1]);
+  if (close && pts.length > 2) s += dist(pts[pts.length - 1], pts[0]);
+  return s;
+}
+
+function segInt(p, q, r, s) {
+  const o = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const d1 = o(p, q, r), d2 = o(p, q, s), d3 = o(r, s, p), d4 = o(r, s, q);
+  return d1 * d2 < 0 && d3 * d4 < 0;
+}
+function selfIntersects(pts) {
+  const n = pts.length;
+  if (n < 4 || n > 1500) return false;
+  const kx = Math.cos(pts[0].lat * D2R);
+  const P = pts.map((p) => [p.lng * kx, p.lat]);
+  for (let i = 0; i < n; i++) {
+    const a = P[i], b = P[(i + 1) % n];
+    for (let j = i + 1; j < n; j++) {
+      if (j === i + 1 || (i === 0 && j === n - 1)) continue;
+      if (segInt(a, b, P[j], P[(j + 1) % n])) return true;
+    }
+  }
+  return false;
+}
+
+function centroid(pts) {
+  const n = pts.length;
+  if (!n) return null;
+  const lat0 = pts.reduce((s, p) => s + p.lat, 0) / n, lng0 = pts.reduce((s, p) => s + p.lng, 0) / n;
+  if (n < 3) return { lat: lat0, lng: lng0 };
+  const kx = Math.cos(lat0 * D2R);
+  const P = pts.map((p) => [(p.lng - lng0) * kx, p.lat - lat0]);
+  let A = 0, cx = 0, cy = 0;
+  for (let i = 0; i < n; i++) {
+    const [x1, y1] = P[i], [x2, y2] = P[(i + 1) % n];
+    const c = x1 * y2 - x2 * y1;
+    A += c; cx += (x1 + x2) * c; cy += (y1 + y2) * c;
+  }
+  if (Math.abs(A) < 1e-18) return { lat: lat0, lng: lng0 };
+  A *= 0.5;
+  return { lat: lat0 + cy / (6 * A), lng: lng0 + cx / (6 * A * kx) };
+}
+
+function metricsOf(pts, mode) {
+  if (mode === 'area') return { area: polygonArea(pts), perim: pathLength(pts, true), length: 0 };
+  return { area: 0, perim: 0, length: pathLength(pts, false) };
+}
+
+/* Unidades */
+const AREA_UNITS = {
+  ha: { label: 'ha', f: 1e-4, d: 4 }, m2: { label: 'm²', f: 1, d: 2 }, km2: { label: 'km²', f: 1e-6, d: 6 },
+  ac: { label: 'acres', f: 1 / 4046.8564224, d: 4 }, ft2: { label: 'ft²', f: 10.7639104167, d: 1 }
+};
+function fmtArea(m2, unit) { const u = AREA_UNITS[unit] || AREA_UNITS.ha; return fmt(m2 * u.f, u.d) + ' ' + u.label; }
+function fmtDist(m, sys) {
+  if (sys === 'imperial') {
+    const ft = m * 3.280839895;
+    return ft >= 5280 ? fmt(ft / 5280, 3) + ' mi' : fmt(ft, 1) + ' ft';
+  }
+  return m >= 1000 ? fmt(m / 1000, 3) + ' km' : fmt(m, 1) + ' m';
+}
+function fmtDistShort(m, sys) {
+  if (sys === 'imperial') { const ft = m * 3.280839895; return ft >= 5280 ? fmt(ft / 5280, 2) + ' mi' : fmt(ft, 0) + ' ft'; }
+  return m >= 1000 ? fmt(m / 1000, 2) + ' km' : fmt(m, m < 100 ? 1 : 0) + ' m';
+}
+
+/* ====================================================================
+ *  Estado y almacenamiento local
+ * ==================================================================== */
+const storedSettings = LS.get('mp.settings', {}) || {};
+const settings = Object.assign({
+  areaUnit: 'ha', distSystem: 'metric', input: 'tap', showSaved: true, hideNone: false, showLabels: true, showNames: true, showQuote: true, satZoom: 17, rotateMap: true,
+  minStep: 3, keepAwake: true, layer: 'hyb'
+}, storedSettings);
+if (!storedSettings.v || storedSettings.v < 2) { settings.layer = 'hyb'; } // v2: mapa híbrido por defecto
+settings.v = 2;
+settings.input = 'tap'; // siempre por toque en el mapa (sin mira central)
+let items = LS.get('mp.items', []);
+if (!Array.isArray(items)) items = [];
+const state = { mode: 'area', pts: [], editingId: null, tab: 'measure', drawing: false };
+const persistSettings = () => LS.set('mp.settings', settings);
+const persistItems = () => LS.set('mp.items', items);
+let folders = LS.get('mp.folders', []);
+if (!Array.isArray(folders)) folders = [];
+const persistFolders = () => LS.set('mp.folders', folders);
+
+/* Papelera: lo que se elimina se guarda 30 días antes de borrarse del todo */
+const TRASH_DAYS = 30;
+let trash = LS.get('mp.trash', []);
+if (!Array.isArray(trash)) trash = [];
+const persistTrash = () => LS.set('mp.trash', trash);
+(function purgeOld() { const lim = Date.now() - TRASH_DAYS * 864e5, n = trash.length; trash = trash.filter((t) => (t._del || 0) > lim); if (trash.length !== n) persistTrash(); })();
+function trashItems(list) {
+  const now = Date.now(), ids = new Set(list.map((i) => i.id));
+  trash = trash.filter((t) => !ids.has(t.id)); // si ya estaba, se reemplaza
+  list.forEach((it) => {
+    const f = folderById(it.folder);
+    trash.push(Object.assign({}, it, { _del: now, _fname: f ? f.name : '', _fcolor: f ? f.color : '' }));
+  });
+  persistTrash(); updateTrashLabel();
+}
+function restoreFromTrash(ids) {
+  const set = new Set(ids), back = trash.filter((t) => set.has(t.id));
+  let moved = 0;
+  back.forEach((t) => {
+    if (items.some((i) => i.id === t.id)) return;
+    const it = Object.assign({}, t); delete it._del; delete it._fname; delete it._fcolor;
+    if (!folderById(it.folder)) {
+      if (t._fname) { const f = folders.find((x) => x.name.toLowerCase() === t._fname.toLowerCase()) || makeFolder(t._fname); if (!folders.includes(f)) folders.push(f); it.folder = f.id; if (t._fcolor && !f.color) f.color = t._fcolor; }
+      else it.folder = null;
+    }
+    items.unshift(it); moved++;
+  });
+  trash = trash.filter((t) => !set.has(t.id));
+  persistTrash(); persistItems(); persistFolders(); updateTrashLabel();
+  return moved;
+}
+function updateTrashLabel() { const el = document.getElementById('btnTrashTxt'); if (el) el.textContent = trash.length ? `Papelera (${trash.length})` : 'Papelera'; }
+const natural = (a, b) => String(a).localeCompare(String(b), 'es', { numeric: true, sensitivity: 'base' });
+const folderById = (id) => (id ? folders.find((f) => f.id === id) : undefined);
+const folderName = (id) => (folderById(id) || {}).name || '';
+const sortedFolders = () => folders.slice().sort((a, b) => natural(a.name, b.name));
+const FOLDER_COLORS = ['#2563eb', '#f59e0b', '#dc2626', '#9333ea', '#0891b2', '#db2777', '#ea580c', '#0d9488', '#16a34a', '#65a30d'];
+const NONE_COLOR = '#22c55e';
+const folderColor = (f) => f.color || FOLDER_COLORS[Math.max(0, folders.indexOf(f)) % FOLDER_COLORS.length];
+// El color de cada lote lo da su carpeta (Sin carpeta = verde claro).
+const itemColor = (it) => { const f = folderById(it.folder); return f ? folderColor(f) : NONE_COLOR; };
+let mapItemFilter = null; // filtro de segundo nivel: una sola medición (solo en esta sesión)
+const itemShown = (it) => { if (mapItemFilter && it.id !== mapItemFilter) return false; const f = folderById(it.folder); return f ? !f.hidden : !settings.hideNone; };
+function makeFolder(name) {
+  name = String(name).trim().slice(0, 60);
+  const ex = folders.find((f) => f.name.toLowerCase() === name.toLowerCase());
+  if (ex) return ex;
+  const f = { id: uid(), name, created: Date.now(), color: FOLDER_COLORS[folders.length % FOLDER_COLORS.length] };
+  folders.push(f); persistFolders();
+  return f;
+}
+// Campo «Carpeta» reutilizable en diálogos (lista + «Nueva carpeta…»)
+function folderFieldHTML(id, selected) {
+  return `<label class="field"><span>Carpeta</span><select id="${id}">
+    <option value="">Sin carpeta</option>
+    ${sortedFolders().map((f) => `<option value="${f.id}" ${f.id === selected ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}
+    <option value="__new">＋ Nueva carpeta…</option></select></label>
+    <label class="field" id="${id}Wrap" hidden><span>Nombre de la carpeta nueva</span><input id="${id}New" maxlength="60"></label>`;
+}
+function bindFolderField(root, id) {
+  const sel_ = $('#' + id, root);
+  sel_.addEventListener('change', () => { $('#' + id + 'Wrap', root).hidden = sel_.value !== '__new'; if (sel_.value === '__new') $('#' + id + 'New', root).focus(); });
+}
+function resolveFolderField(root, id) { // → id de carpeta, null (sin carpeta) o false (falta el nombre)
+  const v = $('#' + id, root).value;
+  if (v === '__new') {
+    const nm = $('#' + id + 'New', root).value.trim();
+    if (!nm) { toast('Escribe el nombre de la carpeta'); return false; }
+    return makeFolder(nm).id;
+  }
+  return v || null;
+}
+function pickFolder({ title, initial = 'none', extra = [], defaultNew = '', okText = 'Aceptar', note = '' }) {
+  return new Promise((res) => {
+    const body = document.createElement('div');
+    const opts = [...extra, { v: 'none', t: 'Sin carpeta' }, ...sortedFolders().map((f) => ({ v: f.id, t: '📁 ' + f.name, n: items.filter((i) => i.folder === f.id).length })), { v: '__new', t: '＋ Nueva carpeta…' }];
+    body.innerHTML = (note ? `<p>${esc(note)}</p>` : '') + '<div class="radlist">' +
+      opts.map((o) => `<label class="rad"><input type="radio" name="pf" value="${esc(o.v)}" ${o.v === initial ? 'checked' : ''}><span>${esc(o.t)}${o.n != null ? ` <small>(${o.n})</small>` : ''}</span></label>`).join('') +
+      `</div><label class="field" id="pfNewWrap" hidden><span>Nombre de la carpeta nueva</span><input id="pfNew" maxlength="60" value="${esc(defaultNew)}"></label>`;
+    const cur = () => (body.querySelector('input[name=pf]:checked') || {}).value || 'none';
+    const sync = () => { const isNew = cur() === '__new'; $('#pfNewWrap', body).hidden = !isNew; if (isNew) setTimeout(() => { const i = $('#pfNew', body); i.focus(); i.select(); }, 30); };
+    body.addEventListener('change', sync); sync();
+    showSheet({ title, body, actions: [
+      { text: 'Cancelar', cls: 'ghost', onClick: () => { res(undefined); } },
+      { text: okText, onClick: () => {
+        const v = cur();
+        if (v === '__new') { const nm = $('#pfNew', body).value.trim(); if (!nm) { toast('Escribe el nombre de la carpeta'); return true; } res(makeFolder(nm).id); }
+        else res(v);
+      } }
+    ] });
+  });
+}
+function nameDialog({ title, value = '', okText = 'Guardar', label = 'Nombre', exceptId = null }) {
+  return new Promise((res) => {
+    const body = document.createElement('div');
+    body.innerHTML = `<label class="field"><span>${esc(label)}</span><input id="nmIn" maxlength="60" value="${esc(value)}"></label>`;
+    showSheet({ title, body, actions: [
+      { text: 'Cancelar', cls: 'ghost', onClick: () => { res(undefined); } },
+      { text: okText, onClick: () => {
+        const v = $('#nmIn', body).value.trim();
+        if (!v) { toast('Escribe un nombre'); return true; }
+        if (folders.some((f) => f.id !== exceptId && f.name.toLowerCase() === v.toLowerCase())) { toast('Ya existe una carpeta con ese nombre'); return true; }
+        res(v);
+      } }
+    ] });
+    setTimeout(() => { const i = $('#nmIn', body); if (i) { i.focus(); i.select(); } }, 80);
+  });
+}
+let draftT;
+function saveDraftSoon() {
+  clearTimeout(draftT);
+  draftT = setTimeout(() => LS.set('mp.draft', { mode: state.mode, pts: state.pts, editingId: state.editingId }), 250);
+}
+
+/* ====================================================================
+ *  Mapa
+ * ==================================================================== */
+const TILE_CACHE = 'mp-tiles-v1';
+const ESRI_BASE = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+const TILE_DEFS = {
+  imagery: { url: ESRI_BASE + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', maxN: 19, z: 1, attr: 'Imágenes © Esri, Maxar, Earthstar Geographics' },
+  roads: { url: ESRI_BASE + 'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', maxN: 19, z: 4, attr: '' },
+  places: { url: ESRI_BASE + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', maxN: 19, z: 5, attr: 'Nombres © Esri, HERE, Garmin, OpenStreetMap' },
+  osm: { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', maxN: 19, z: 1, attr: '© OpenStreetMap' }
+};
+const MAP_MODES = {
+  hyb: { label: 'Híbrido', sub: 'Satélite con nombres de lugares y carreteras', parts: ['imagery', 'roads', 'places'] },
+  sat: { label: 'Satélite', sub: 'Solo imagen satelital', parts: ['imagery'] },
+  map: { label: 'Calles', sub: 'Mapa de calles (OpenStreetMap)', parts: ['osm'] }
+};
+const map = L.map('map', { zoomControl: false, maxZoom: 21, preferCanvas: true, zoomSnap: 0.5, zoomDelta: 1, rotate: true, bearing: 0, touchRotate: true, rotateControl: false, shiftKeyRotate: true, pitchDrag: false, touchGestures: true });
+map.attributionControl.setPrefix(false);
+const tileLayers = {};
+Object.entries(TILE_DEFS).forEach(([k, d]) => {
+  tileLayers[k] = L.tileLayer(d.url, { maxNativeZoom: d.maxN, maxZoom: 21, crossOrigin: true, zIndex: d.z, attribution: d.attr });
+});
+function applySatZoom() {
+  const z = Number(settings.satZoom) || 17;
+  tileLayers.imagery.options.maxNativeZoom = z;
+  if (map.hasLayer(tileLayers.imagery)) tileLayers.imagery.redraw();
+}
+let currentParts = [];
+function setBase(k) {
+  if (!MAP_MODES[k]) k = 'hyb';
+  currentParts.forEach((n) => map.removeLayer(tileLayers[n]));
+  currentParts = MAP_MODES[k].parts;
+  currentParts.forEach((n) => tileLayers[n].addTo(map));
+  applySatZoom();
+  settings.layer = k;
+  persistSettings();
+}
+function layerMenu() {
+  const body = document.createElement('div');
+  Object.entries(MAP_MODES).forEach(([k, m]) => {
+    const r = document.createElement('div'); r.className = 'xrow';
+    r.innerHTML = `<div class="t"><b>${m.label}</b><small>${m.sub}</small></div>`;
+    const b = document.createElement('button'); b.textContent = settings.layer === k ? '✓ Activo' : 'Usar';
+    b.onclick = () => { setBase(k); dlg.close(); };
+    r.appendChild(b); body.appendChild(r);
+  });
+  const dlg = showSheet({ title: 'Tipo de mapa', body, actions: [{ text: 'Cerrar', cls: 'ghost' }] });
+}
+const savedView = LS.get('mp.view', null);
+if (savedView) map.setView([savedView.lat, savedView.lng], savedView.z);
+else map.setView([-9.2, -75.0], 5);
+map.on('moveend', () => { const c = map.getCenter(); LS.set('mp.view', { lat: c.lat, lng: c.lng, z: map.getZoom() }); });
+new ResizeObserver(() => map.invalidateSize()).observe($('#stage'));
+
+const savedGroup = L.layerGroup().addTo(map);
+const selGroup = L.layerGroup().addTo(map); // medición seleccionada (siempre encima)
+const nameGroup = L.layerGroup().addTo(map); // nombres de los lotes guardados
+const labelGroup = L.layerGroup().addTo(map);
+const vertGroup = L.layerGroup().addTo(map);
+let shape = null;
+
+/* ---- Dibujo de la medición en curso ---- */
+function drawShape() {
+  const ll = state.pts.map((p) => [p.lat, p.lng]);
+  const wantPoly = state.mode === 'area' && ll.length >= 3;
+  const wantLine = ll.length >= 2 && !wantPoly;
+  if (shape && ((wantPoly && !(shape instanceof L.Polygon)) || (wantLine && shape instanceof L.Polygon) || (!wantPoly && !wantLine))) {
+    map.removeLayer(shape); shape = null;
+  }
+  if (wantPoly || wantLine) {
+    if (!shape) {
+      shape = (wantPoly ? L.polygon : L.polyline)(ll, { color: '#ffb300', weight: 3, fillColor: '#ffb300', fillOpacity: 0.22, interactive: false }).addTo(map);
+    } else shape.setLatLngs(ll);
+  }
+  drawLabels();
+}
+
+function drawLabels() {
+  labelGroup.clearLayers();
+  const n = state.pts.length;
+  if (!settings.showLabels || tracking || n < 2 || n > 30) return;
+  const segs = state.mode === 'area' && n >= 3 ? n : n - 1;
+  for (let i = 0; i < segs; i++) {
+    const a = state.pts[i], b = state.pts[(i + 1) % n];
+    const mid = [(a.lat + b.lat) / 2, (a.lng + b.lng) / 2];
+    labelGroup.addLayer(L.marker(mid, {
+      interactive: false, keyboard: false,
+      icon: L.divIcon({ className: 'seglabel', html: `<span>${fmtDistShort(dist(a, b), settings.distSystem)}</span>`, iconSize: [0, 0] })
+    }));
+  }
+}
+
+function drawVertices() {
+  vertGroup.clearLayers();
+  const n = state.pts.length;
+  if (n > 150) { // recorridos largos: puntos ligeros (sin arrastrar) para no frenar el teléfono
+    state.pts.forEach((p) => vertGroup.addLayer(L.circleMarker([p.lat, p.lng], { radius: 4, color: '#ff9800', weight: 2, fillColor: '#fff', fillOpacity: 1, interactive: false })));
+    return;
+  }
+  state.pts.forEach((p, i) => {
+    const cls = 'vtx' + (i === 0 ? ' first' : '') + (i === n - 1 && n > 1 ? ' last' : '');
+    const m = L.marker([p.lat, p.lng], {
+      draggable: state.drawing, interactive: state.drawing, autoPan: false, keyboard: false, zIndexOffset: 500,
+      icon: L.divIcon({ className: 'vtx-wrap', html: `<div class="${cls}"></div>`, iconSize: [30, 30], iconAnchor: [15, 15] })
+    });
+    m.on('drag', (e) => {
+      const ll = e.target.getLatLng();
+      state.pts[i] = { lat: ll.lat, lng: ll.lng };
+      drawShape(); updateResult();
+    });
+    m.on('dragend', saveDraftSoon);
+    m.on('click', () => {
+      const q = state.pts[i];
+      const box = document.createElement('div');
+      box.className = 'pop';
+      box.innerHTML = `<b>Punto ${i + 1}</b><br><small>${q.lat.toFixed(6)}, ${q.lng.toFixed(6)}</small><br><br><button class="btn danger small">Eliminar punto</button>`;
+      box.querySelector('button').onclick = () => { map.closePopup(); removePoint(i); };
+      L.popup({ closeButton: false, offset: [0, -6] }).setLatLng(m.getLatLng()).setContent(box).openOn(map);
+    });
+    vertGroup.addLayer(m);
+  });
+}
+
+function updateGrpBanner() {
+  const b = $('#grpBanner');
+  const vis = folders.filter((f) => !f.hidden), noneVis = !settings.hideNone;
+  const hiddenAny = folders.some((f) => f.hidden) || settings.hideNone;
+  $('#btnFilter').classList.toggle('on', !!(hiddenAny || mapItemFilter));
+  b.hidden = !(hiddenAny || mapItemFilter) || !settings.showSaved;
+  if (b.hidden) return;
+  if (mapItemFilter) { const it = items.find((i) => i.id === mapItemFilter); b.textContent = `Solo: ${it ? it.name : 'medición'} · Ver todas ✕`; return; }
+  const nVis = vis.length + (noneVis ? 1 : 0);
+  b.textContent = nVis === 0 ? 'Todas las carpetas ocultas · Ver todas ✕' : nVis === 1 ? `Solo: ${noneVis ? 'Sin carpeta' : vis[0].name} · Ver todas ✕` : `${nVis} carpetas visibles · Ver todas ✕`;
+}
+$('#grpBanner').addEventListener('click', () => showAllGroups());
+function drawSaved() {
+  if (mapItemFilter && !items.some((i) => i.id === mapItemFilter)) mapItemFilter = null;
+  updateGrpBanner();
+  savedGroup.clearLayers();
+  if (!settings.showSaved) { nameGroup.clearLayers(); return; }
+  const shown = items.filter(itemShown);
+  shown.forEach((it) => {
+    if (it.id === state.editingId) return;
+    const ll = it.pts;
+    if (it.type === 'area' && ll.length >= 3) {
+      L.polygon(ll, { color: itemColor(it), weight: 2, fillColor: itemColor(it), fillOpacity: 0.22, interactive: false }).addTo(savedGroup);
+    } else if (ll.length >= 2) {
+      L.polyline(ll, { color: itemColor(it), weight: 3, interactive: false }).addTo(savedGroup);
+    }
+  });
+  drawNames();
+  drawSel();
+}
+
+// Nombre de cada lote, centrado en el polígono. Para que no se amontonen:
+//  - solo aparecen desde el zoom NAME_MIN_ZOOM (13);
+//  - solo si el nombre cabe razonablemente dentro del lote (en pantalla);
+//  - si dos nombres se solaparían, se muestra el del lote más grande.
+const NAME_MIN_ZOOM = 13;
+function drawNames() {
+  nameGroup.clearLayers();
+  if (!map._loaded || !settings.showSaved || settings.showNames === false || map.getZoom() < NAME_MIN_ZOOM) return;
+  const bounds = map.getBounds().pad(0.1), size = map.getSize();
+  const cand = [];
+  for (const it of items) {
+    if (!itemShown(it) || it.id === state.editingId || it.pts.length < 2) continue;
+    let la0 = 90, la1 = -90, lo0 = 180, lo1 = -180;
+    for (const [la, lo] of it.pts) { if (la < la0) la0 = la; if (la > la1) la1 = la; if (lo < lo0) lo0 = lo; if (lo > lo1) lo1 = lo; }
+    if (!bounds.intersects([[la0, lo0], [la1, lo1]])) continue;
+    const a = map.latLngToContainerPoint([la0, lo0]), b = map.latLngToContainerPoint([la1, lo1]);
+    const w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
+    const tw = Math.min(160, it.name.length * 6.8 + 8); // ancho aproximado del texto
+    if (w < tw * 0.75 || h < 16) continue;               // el nombre no cabe en el lote
+    cand.push({ it, w: tw, area: w * h });
+  }
+  cand.sort((x, y) => y.area - x.area);
+  const placed = [];
+  for (const c of cand) {
+    const cen = centroid(c.it.pts.map(([lat, lng]) => ({ lat, lng }))); if (!cen) continue;
+    const p = map.latLngToContainerPoint([cen.lat, cen.lng]);
+    const r = { x0: p.x - c.w / 2 - 3, x1: p.x + c.w / 2 + 3, y0: p.y - 9, y1: p.y + 9 };
+    if (r.x1 < 0 || r.y1 < 0 || r.x0 > size.x || r.y0 > size.y) continue;
+    if (placed.some((q) => r.x0 < q.x1 && r.x1 > q.x0 && r.y0 < q.y1 && r.y1 > q.y0)) continue;
+    placed.push(r);
+    L.marker([cen.lat, cen.lng], { interactive: false, keyboard: false, icon: L.divIcon({ className: 'slabel', html: `<span>${esc(c.it.name)}</span>`, iconSize: [0, 0] }) }).addTo(nameGroup);
+    if (placed.length >= 300) break;
+  }
+}
+map.on('moveend zoomend', drawNames);
+
+/* ---- Edición de puntos ---- */
+function addPoint(ll, opts = {}) {
+  state.pts.push({ lat: ll.lat, lng: ll.lng });
+  if (!opts.silent && navigator.vibrate) navigator.vibrate(8);
+  refresh();
+}
+function removePoint(i) { state.pts.splice(i, 1); refresh(); }
+function undo() { if (state.pts.length) { state.pts.pop(); refresh(); } }
+function refresh() {
+  drawVertices(); drawShape(); updateResult(); saveDraftSoon();
+}
+
+map.on('click', (e) => {
+  if (state.drawing) { if (settings.input === 'tap' && state.tab === 'measure') addPoint(e.latlng); return; }
+  if (state.tab === 'measure' && !state.pts.length) pickAt(e);
+});
+
+/* Girar el mapa (gesto de dos dedos) + brújula para volver al norte */
+function applyRotateSetting() {
+  if (!map.touchRotate) return;
+  if (settings.rotateMap === false) { map.touchRotate.disable(); map.resetNorth({ animate: false }); } else map.touchRotate.enable();
+  syncNorth();
+}
+function syncNorth() {
+  const b = ((map.getBearing() % 360) + 360) % 360, off = Math.min(b, 360 - b) > 0.5;
+  $('#fabNorth').hidden = !off;
+  $('#northSvg').style.transform = `rotate(${-b}deg)`;
+}
+map.on('rotate', () => requestAnimationFrame(syncNorth));
+$('#fabNorth').addEventListener('click', () => { map.resetNorth({ animate: true, duration: 0.4 }); });
+applyRotateSetting();
+
+/* Selección de mediciones guardadas: toca un lote para resaltarlo y traerlo al frente.
+ * Si varios se superponen en ese punto, toca de nuevo (o usa el botón 1/N) para pasar al siguiente. */
+const PICK_COLOR = '#ff1493';
+let pickId = null, pickHits = [], pickLast = null;
+function pointInPoly(ll, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const yi = pts[i][0], xi = pts[i][1], yj = pts[j][0], xj = pts[j][1];
+    if (((yi > ll.lat) !== (yj > ll.lat)) && (ll.lng < (xj - xi) * (ll.lat - yi) / (yj - yi) + xi)) inside = !inside;
+  }
+  return inside;
+}
+function hitItems(ll) {
+  const hits = [], P = map.latLngToLayerPoint(ll);
+  for (const it of items) {
+    if (!itemShown(it) || it.id === state.editingId) continue;
+    if (it.type === 'area' && it.pts.length >= 3) { if (pointInPoly(ll, it.pts)) hits.push({ it, k: it.area || 0 }); }
+    else if (it.pts.length >= 2) {
+      for (let i = 0; i < it.pts.length - 1; i++) {
+        const a = map.latLngToLayerPoint(it.pts[i]), b = map.latLngToLayerPoint(it.pts[i + 1]);
+        if (L.LineUtil.pointToSegmentDistance(P, a, b) <= 14) { hits.push({ it, k: -1 }); break; }
+      }
+    }
+  }
+  return hits.sort((x, y) => x.k - y.k).map((h) => h.it.id); // líneas primero, luego del lote más pequeño al más grande
+}
+function pickAt(e) {
+  if (!settings.showSaved) return;
+  const hits = hitItems(e.latlng);
+  if (!hits.length) { clearPick(); return; }
+  const same = pickLast && map.latLngToContainerPoint(e.latlng).distanceTo(pickLast) < 12 && hits.includes(pickId);
+  if (same) pickId = hits[(hits.indexOf(pickId) + 1) % hits.length];
+  else if (!(pickId && hits.includes(pickId))) pickId = hits[0]; // si ya estaba seleccionado uno de estos, se mantiene
+  pickHits = hits; pickLast = map.latLngToContainerPoint(e.latlng);
+  drawSel();
+}
+function pickItem(id) { pickId = id; pickHits = [id]; pickLast = null; drawSel(); }
+function clearPick() { if (!pickId) return; pickId = null; pickHits = []; pickLast = null; drawSel(); }
+let infoRevealed = null;
+function drawSel() {
+  selGroup.clearLayers();
+  const it = pickId && items.find((i) => i.id === pickId);
+  if (!it || !settings.showSaved || !itemShown(it) || it.id === state.editingId) { pickId = null; pickHits = []; infoRevealed = null; $('#infoSheet').hidden = true; return; }
+  const ll = it.pts;
+  if (it.type === 'area' && ll.length >= 3) {
+    L.polygon(ll, { color: '#fff', weight: 8, opacity: 0.95, fill: false, interactive: false }).addTo(selGroup);
+    L.polygon(ll, { color: PICK_COLOR, weight: 4, fillColor: PICK_COLOR, fillOpacity: 0.4, interactive: false }).addTo(selGroup);
+  } else if (ll.length >= 2) {
+    L.polyline(ll, { color: '#fff', weight: 9, opacity: 0.95, interactive: false }).addTo(selGroup);
+    L.polyline(ll, { color: PICK_COLOR, weight: 5, interactive: false }).addTo(selGroup);
+  }
+  fillInfo(it);
+  const sh = $('#infoSheet'), first = sh.hidden;
+  sh.hidden = false;
+  if (first) { sh.style.animation = 'none'; void sh.offsetWidth; sh.style.animation = ''; sh.classList.remove('open', 'scrollable', 'closing', 'dragging'); sh.style.transition = 'none'; sh.style.height = ''; infoOpen = false; }
+  layoutInfo(first);
+  if (infoRevealed !== it.id) { infoRevealed = it.id; setTimeout(() => revealPicked(it), 80); }
+}
+function fillInfo(it) {
+  const isA = it.type === 'area';
+  $('#infoName').textContent = it.name || 'Sin nombre';
+  $('#infoL1').textContent = isA ? 'Área' : 'Longitud';
+  $('#infoV1').textContent = isA ? fmtArea(it.area || 0, settings.areaUnit) : fmtDist(it.length || 0, settings.distSystem);
+  $('#infoL2').textContent = isA ? 'Perímetro' : 'Puntos';
+  $('#infoV2').textContent = isA ? fmtDist(it.perim || 0, settings.distSystem) : String(it.pts.length);
+  const nx = $('#infoNext'), many = pickHits.length > 1;
+  nx.hidden = !many; if (many) nx.textContent = `${pickHits.indexOf(pickId) + 1}/${pickHits.length} ›`;
+  const f = folderById(it.folder);
+  $('#infoDot').style.background = itemColor(it); $('#infoFolderName').textContent = f ? f.name : 'Sin carpeta';
+  const c = centroid(it.pts.map(([lat, lng]) => ({ lat, lng })));
+  $('#infoCoords').textContent = c ? `lat.: ${c.lat.toFixed(6)}, long.: ${c.lng.toFixed(6)}` : '';
+  $('#infoDate').textContent = it.created ? new Date(it.created).toLocaleString('es-PE', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  const ta = $('#infoNotes'); ta.value = it.notes || ''; ta.dataset.orig = it.notes || ''; $('#infoSaveNote').disabled = true;
+}
+/* si la ficha tapa el lote, mueve el mapa para que quede a la vista */
+function revealPicked(it) {
+  const c = centroid(it.pts.map(([lat, lng]) => ({ lat, lng }))); if (!c || !map._loaded) return;
+  const mr = $('#map').getBoundingClientRect(), sr = $('#infoSheet').getBoundingClientRect();
+  const p = map.latLngToContainerPoint([c.lat, c.lng]), top = 70, bottom = Math.min(mr.height, sr.top - mr.top) - 24;
+  if (p.y > bottom || p.y < top || p.x < 0 || p.x > mr.width) {
+    const target = (top + bottom) / 2, targetX = mr.width / 2;
+    map.panBy([p.x - targetX, p.y - target], { animate: true });
+  }
+}
+/* Ficha deslizable: dos alturas (resumen / completa) y se puede arrastrar con el dedo. */
+let infoOpen = false, infoPeek = 0, infoFull = 0, infoTimer = null;
+function measureInfo() {
+  const sh = $('#infoSheet'), prev = sh.style.height, tr = sh.style.transition;
+  sh.style.transition = 'none'; sh.style.height = 'auto'; sh.classList.remove('scrollable');
+  const cs = getComputedStyle(sh), padB = parseFloat(cs.paddingBottom) || 12;
+  infoPeek = Math.round(5 + $('#infoMore').offsetTop - 6 + padB);
+  const maxH = Math.round($('#app').getBoundingClientRect().height * 0.74);
+  infoFull = Math.min(sh.offsetHeight, maxH);
+  sh.style.height = prev; void sh.offsetWidth; sh.style.transition = tr;
+}
+function layoutInfo(instant) {
+  const sh = $('#infoSheet'); measureInfo();
+  if (instant) { sh.style.transition = 'none'; sh.style.height = (infoOpen ? infoFull : infoPeek) + 'px'; void sh.offsetWidth; sh.style.transition = ''; }
+  else sh.style.height = (infoOpen ? infoFull : infoPeek) + 'px';
+}
+function setInfoOpen(open) {
+  const sh = $('#infoSheet'); measureInfo();
+  infoOpen = open; sh.classList.toggle('open', open); sh.classList.remove('dragging');
+  clearTimeout(infoTimer);
+  if (open) { sh.style.height = infoFull + 'px'; infoTimer = setTimeout(() => { if (infoOpen) sh.classList.add('scrollable'); }, 360); }
+  else { sh.classList.remove('scrollable'); sh.scrollTop = 0; sh.style.height = infoPeek + 'px'; }
+}
+function closeInfoAnimated() {
+  const sh = $('#infoSheet'); sh.classList.remove('dragging', 'scrollable'); sh.classList.add('closing');
+  setTimeout(() => { sh.classList.remove('closing'); clearPick(); }, 260);
+}
+$('#infoNext').addEventListener('click', () => { if (pickHits.length > 1) { pickId = pickHits[(pickHits.indexOf(pickId) + 1) % pickHits.length]; drawSel(); } });
+$('#infoClose').addEventListener('click', closeInfoAnimated);
+$('#infoExpand').addEventListener('click', () => setInfoOpen(!infoOpen));
+(function () { // arrastrar la ficha con el dedo: sigue el movimiento y al soltar se ajusta (resumen / completa / cerrar)
+  const sh = $('#infoSheet'); let drag = null;
+  sh.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button, textarea, input')) return;
+    if (sh.scrollTop > 0 && !e.target.closest('#infoGrab')) return;
+    drag = { y0: e.clientY, h0: sh.getBoundingClientRect().height, t0: performance.now(), last: [{ y: e.clientY, t: performance.now() }], moved: false, grab: !!e.target.closest('#infoGrab') };
+    measureInfo();
+  });
+  sh.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dy = e.clientY - drag.y0;
+    if (!drag.moved) { if (Math.abs(dy) < 6) return; drag.moved = true; sh.classList.add('dragging'); sh.classList.remove('scrollable'); try { sh.setPointerCapture(e.pointerId); } catch (x) {} }
+    const h = Math.max(infoPeek - 110, Math.min(infoFull, drag.h0 - dy));
+    sh.style.height = h + 'px';
+    drag.last.push({ y: e.clientY, t: performance.now() }); if (drag.last.length > 5) drag.last.shift();
+  });
+  const end = (e) => {
+    if (!drag) return; const d = drag; drag = null;
+    sh.classList.remove('dragging');
+    if (!d.moved) { if (d.grab) setInfoOpen(!infoOpen); return; }
+    d.last.push({ y: e.clientY, t: performance.now() });
+    const a = d.last[Math.max(0, d.last.length - 4)], b = d.last[d.last.length - 1], v = (b.y - a.y) / Math.max(1, b.t - a.t); // px/ms, negativo = hacia arriba
+    const h = sh.getBoundingClientRect().height;
+    if (h < infoPeek - 45 || (v > 0.9 && !infoOpen)) { closeInfoAnimated(); return; }
+    if (v < -0.35) setInfoOpen(true);
+    else if (v > 0.35) setInfoOpen(false);
+    else setInfoOpen(h > (infoPeek + infoFull) / 2);
+  };
+  sh.addEventListener('pointerup', end);
+  sh.addEventListener('pointercancel', () => { if (!drag) return; drag = null; sh.classList.remove('dragging'); setInfoOpen(infoOpen); }); // el navegador tomó el gesto: volver a la altura actual
+})();
+$('#infoShare').addEventListener('click', () => { if (pickId) openExport([pickId]); });
+$('#infoEdit').addEventListener('click', () => { const it = items.find((i) => i.id === pickId); if (it) editMenu(it); });
+$('#infoDel').addEventListener('click', async () => {
+  const it = items.find((i) => i.id === pickId); if (!it) return;
+  if (!(await confirmDlg('¿Eliminar medición?', `«${it.name}» irá a la papelera. Podrás restaurarla desde Ajustes durante ${TRASH_DAYS} días.`, 'Eliminar', true))) return;
+  trashItems([it]); items = items.filter((i) => i.id !== it.id); sel.delete(it.id); persistItems(); drawSaved(); renderList(); refreshInfo();
+  toast('Enviada a la papelera (Ajustes → Papelera)', 3200);
+});
+$('#infoFolder').addEventListener('click', async () => {
+  const it = items.find((i) => i.id === pickId); if (!it) return;
+  const choice = await pickFolder({ title: 'Asignar grupo', initial: folderById(it.folder) ? it.folder : 'none', okText: 'Asignar' });
+  if (choice === undefined) return;
+  it.folder = choice === 'none' ? null : choice; persistItems(); drawSaved(); renderList();
+  toast(it.folder ? `Movida a «${folderName(it.folder)}»` : 'Sin carpeta', 2400);
+});
+$('#infoCopy').addEventListener('click', async () => {
+  const it = items.find((i) => i.id === pickId); if (!it) return;
+  const c = centroid(it.pts.map(([lat, lng]) => ({ lat, lng }))); if (!c) return;
+  try { await navigator.clipboard.writeText(`${c.lat.toFixed(6)}, ${c.lng.toFixed(6)}`); toast('Coordenadas copiadas', 1800); } catch (e) { toast('No se pudo copiar', 1800); }
+});
+$('#infoNotes').addEventListener('input', (e) => { $('#infoSaveNote').disabled = e.target.value === e.target.dataset.orig; });
+$('#infoSaveNote').addEventListener('click', () => {
+  const it = items.find((i) => i.id === pickId); if (!it) return;
+  it.notes = $('#infoNotes').value.trim(); it.updated = Date.now(); persistItems();
+  $('#infoNotes').dataset.orig = $('#infoNotes').value; $('#infoSaveNote').disabled = true; toast('Nota guardada', 1600);
+});
+
+/* ====================================================================
+ *  Resultado
+ * ==================================================================== */
+function updateResult() {
+  const pts = state.pts, n = pts.length;
+  const m = metricsOf(pts, state.mode);
+  const isArea = state.mode === 'area';
+  $('#rLabel').textContent = isArea ? 'ÁREA' : 'DISTANCIA';
+  $('#rSecLabel').textContent = isArea ? 'Perímetro' : 'Lados';
+  $('#rN').textContent = n;
+  if (isArea) {
+    const u = AREA_UNITS[settings.areaUnit] || AREA_UNITS.ha;
+    $('#rVal').textContent = n >= 3 ? fmt(m.area * u.f, u.d) : '0';
+    $('#rUnit').textContent = u.label;
+    $('#rAlt').textContent = n >= 3 ? '≈ ' + fmtArea(m.area, settings.areaUnit === 'ha' ? 'm2' : 'ha') : '';
+    $('#rSec').textContent = n >= 3 ? fmtDist(m.perim, settings.distSystem) : '—';
+  } else {
+    const d = fmtDist(m.length, settings.distSystem).split(' ');
+    $('#rVal').textContent = n >= 2 ? d[0] : '0';
+    $('#rUnit').textContent = n >= 2 ? d[1] : (settings.distSystem === 'imperial' ? 'ft' : 'm');
+    $('#rAlt').textContent = n >= 2 ? '≈ ' + fmt(m.length, 1) + ' m' : '';
+    $('#rSec').textContent = n >= 2 ? (n - 1) : '—';
+  }
+  $('#rMain').classList.toggle('long', $('#rVal').textContent.length > 9);
+  const need = isArea ? 3 : 2;
+  // Ayuda de una línea; se oculta apenas hay un punto para no gastar pantalla.
+  $('#hint').textContent = n >= need ? '' : (!state.drawing
+    ? (n ? 'En pausa: pulsa ✏ (arriba a la derecha) para seguir.' : '')
+    : n ? '' : (settings.input === 'tap'
+      ? `Toca el mapa para marcar ${isArea ? 'los vértices (mín. 3)' : 'los puntos (mín. 2)'}.`
+      : `Mueve el mapa a la mira y pulsa «Agregar punto» (mín. ${need}).`));
+  $('#hint').hidden = !$('#hint').textContent;
+  const bad = isArea && selfIntersects(pts);
+  $('#warn').hidden = !bad;
+  if (bad) $('#warn').textContent = '⚠ Los lados se cruzan: el área puede salir incorrecta. Revisa el orden de los puntos.';
+  $('#btnUndo').disabled = n === 0;
+  $('#btnClear').disabled = n === 0;
+  $('#btnSave').disabled = n < need;
+  $('#btnSave').lastChild.textContent = state.editingId ? 'Actualizar' : 'Guardar';
+  $('#seg').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.mode === state.mode));
+  applyDrawing();
+}
+
+/* Modo medición: mientras está apagado el mapa solo se desplaza y se hace zoom (no se crean puntos). */
+function applyDrawing() {
+  const on = state.drawing, has = state.pts.length > 0, cross = settings.input === 'cross';
+  $('#fabDraw').classList.toggle('on', on);
+  if ((on || has) && pickId) clearPick();
+  $('#drawPill').hidden = !on;
+  document.body.classList.toggle('measuring', on || has);
+  syncPanel();
+  $('#tools').hidden = !(on || has);
+  $('#cross').hidden = !(on && cross);
+  $('#btnAddCross').hidden = !(on && cross);
+}
+function setDrawing(on, quiet) {
+  if (state.drawing === on) return;
+  state.drawing = on;
+  drawVertices(); updateResult();
+  if (!quiet) toast(on ? 'Medición activada: toca el mapa para marcar los puntos' : 'Medición desactivada: el mapa solo se mueve', 2400);
+}
+function applyInputMode() {
+  const cross = settings.input === 'cross';
+  $('#cross').hidden = !(cross && state.drawing);
+  $('#btnAddCross').hidden = !(cross && state.drawing);
+  updateResult();
+}
+
+/* ====================================================================
+ *  Diálogos
+ * ==================================================================== */
+function showSheet({ title, body, actions = [], dismiss = true }) {
+  const root = $('#sheetRoot');
+  const back = document.createElement('div'); back.className = 'backdrop';
+  const sh = document.createElement('div'); sh.className = 'sheet';
+  if (title) { const h = document.createElement('h3'); h.textContent = title; sh.appendChild(h); }
+  if (typeof body === 'string') { const d = document.createElement('div'); d.innerHTML = body; sh.appendChild(d); } else if (body) sh.appendChild(body);
+  const bar = document.createElement('div'); bar.className = 'acts';
+  const api = { el: sh, close() { back.remove(); } };
+  actions.forEach((a) => {
+    const b = document.createElement('button'); b.className = 'btn ' + (a.cls || ''); b.textContent = a.text;
+    b.onclick = async () => { const keep = a.onClick ? await a.onClick(api) : false; if (!keep) api.close(); };
+    bar.appendChild(b);
+  });
+  if (actions.length) sh.appendChild(bar);
+  back.appendChild(sh);
+  if (dismiss) back.addEventListener('click', (e) => { if (e.target === back) api.close(); });
+  root.appendChild(back);
+  return api;
+}
+function confirmDlg(title, msg, okText = 'Aceptar', danger = false) {
+  return new Promise((res) => {
+    showSheet({
+      title, body: `<p>${esc(msg)}</p>`,
+      actions: [
+        { text: 'Cancelar', cls: 'ghost', onClick: () => { res(false); } },
+        { text: okText, cls: danger ? 'danger' : '', onClick: () => { res(true); } }
+      ]
+    });
+  });
+}
+
+function saveDialog() {
+  const editing = state.editingId ? items.find((i) => i.id === state.editingId) : null;
+  const isArea = state.mode === 'area';
+  const base = isArea ? 'Parcela' : 'Distancia';
+  const n = items.filter((i) => i.type === state.mode).length + 1;
+  const name = editing ? editing.name : `${base} ${n}`;
+  const defFolder = editing ? (editing.folder || '') : (folderById(folderFilter) ? folderFilter : (folderById(settings.lastFolder) ? settings.lastFolder : ''));
+  const body = document.createElement('div');
+  body.innerHTML = `
+    <label class="field"><span>Nombre</span><input id="sName" maxlength="80" value="${esc(name)}"></label>
+    ${folderFieldHTML('sFolder', defFolder)}
+    <label class="field"><span>Notas (opcional)</span><textarea id="sNotes" rows="3" maxlength="500" placeholder="Cultivo, propietario, observaciones…">${esc(editing ? editing.notes : '')}</textarea></label>
+    <div class="hint" style="font-size:13px;color:var(--mut);margin-top:-4px">El color del lote lo define su carpeta.</div>`;
+  bindFolderField(body, 'sFolder');
+  const read = () => ({ name: $('#sName', body).value.trim() || name, notes: $('#sNotes', body).value.trim() });
+  const doSave = (asNew) => {
+    const f = resolveFolderField(body, 'sFolder');
+    if (f === false) return true; // falta el nombre de la carpeta: dejar abierto
+    commitSave({ ...read(), folder: f }, asNew ? null : (editing ? editing.id : null));
+  };
+  const actions = [{ text: 'Cancelar', cls: 'ghost' }];
+  if (editing) actions.push({ text: 'Guardar como nueva', cls: 'ghost', onClick: () => doSave(true) });
+  actions.push({ text: editing ? 'Actualizar' : 'Guardar', onClick: () => doSave(false) });
+  showSheet({ title: editing ? 'Actualizar medición' : 'Guardar medición', body, actions });
+  setTimeout(() => { const i = $('#sName', body); if (i) { i.focus(); i.select(); } }, 80);
+}
+
+function commitSave(data, id) {
+  const m = metricsOf(state.pts, state.mode);
+  const now = Date.now();
+  const rec = {
+    id: id || uid(), type: state.mode, name: data.name, notes: data.notes, color: NONE_COLOR, folder: data.folder || null,
+    pts: state.pts.map((p) => [+p.lat.toFixed(7), +p.lng.toFixed(7)]),
+    area: m.area, perim: m.perim, length: m.length, created: now, updated: now
+  };
+  rec.color = itemColor(rec);
+  const idx = id ? items.findIndex((i) => i.id === id) : -1;
+  if (idx >= 0) { rec.created = items[idx].created; items[idx] = rec; } else items.unshift(rec);
+  settings.lastFolder = rec.folder; persistSettings();
+  if (!persistItems()) return;
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  resetEditor();
+  drawSaved();
+  toast(`Guardado: ${rec.name}${rec.folder ? ' · ' + folderName(rec.folder) : ''}`);
+}
+
+function resetEditor() {
+  state.pts = []; state.editingId = null; state.drawing = false;
+  LS.del('mp.draft');
+  $('#editBanner').hidden = true;
+  refresh();
+}
+
+/* ====================================================================
+ *  GPS
+ * ==================================================================== */
+let watchId = null, lastFix = null, youMarker = null, accCircle = null, gpsFollow = false, tracking = false, centerOnFix = false, pendingAdd = false, wake = null;
+function syncGPS() {
+  const need = gpsFollow || tracking || pendingAdd;
+  if (need && watchId == null) {
+    if (!('geolocation' in navigator)) { toast('Este dispositivo no tiene GPS disponible'); gpsFollow = tracking = pendingAdd = false; return; }
+    watchId = navigator.geolocation.watchPosition(onFix, onGpsErr, { enableHighAccuracy: true, maximumAge: 1000, timeout: 25000 });
+  } else if (!need && watchId != null) {
+    navigator.geolocation.clearWatch(watchId); watchId = null; lastFix = null;
+    if (youMarker) { map.removeLayer(youMarker); youMarker = null; }
+    if (accCircle) { map.removeLayer(accCircle); accCircle = null; }
+  }
+  $('#fabLoc').classList.toggle('on', gpsFollow);
+  updateGpsPill();
+}
+function onGpsErr(err) {
+  const msg = err.code === 1 ? 'Permiso de ubicación denegado. Actívalo en los ajustes del navegador/sitio.'
+    : err.code === 2 ? 'No se pudo obtener la ubicación. Sal a cielo abierto.' : 'El GPS tardó demasiado en responder.';
+  toast(msg, 4000);
+  if (err.code === 1) { gpsFollow = tracking = pendingAdd = false; $('#btnWalk').classList.remove('on'); syncGPS(); }
+}
+function onFix(pos) {
+  const { latitude: lat, longitude: lng, accuracy: acc } = pos.coords;
+  lastFix = { lat, lng, acc };
+  if (!youMarker) youMarker = L.marker([lat, lng], { interactive: false, keyboard: false, zIndexOffset: 900, icon: L.divIcon({ className: '', html: '<div class="you"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }) }).addTo(map);
+  else youMarker.setLatLng([lat, lng]);
+  if (!accCircle) accCircle = L.circle([lat, lng], { radius: acc, color: '#2563eb', weight: 1, fillOpacity: 0.1, interactive: false }).addTo(map);
+  else accCircle.setLatLng([lat, lng]).setRadius(acc);
+  if (centerOnFix) { centerOnFix = false; map.setView([lat, lng], Math.max(map.getZoom(), 18)); }
+  if (pendingAdd && acc <= 30) { pendingAdd = false; addPoint({ lat, lng }); toast(`Punto agregado (±${Math.round(acc)} m)`); }
+  if (tracking && acc <= 25) {
+    const last = state.pts[state.pts.length - 1];
+    if (!last || dist(last, { lat, lng }) >= settings.minStep) addPoint({ lat, lng }, { silent: true });
+  }
+  if (!gpsFollow && !tracking && !pendingAdd) syncGPS(); else updateGpsPill();
+}
+function updateGpsPill() {
+  const p = $('#gpsPill');
+  if (watchId == null) { p.hidden = true; return; }
+  p.hidden = false;
+  p.className = 'pill' + (tracking ? ' rec' : '');
+  const acc = lastFix ? `GPS ±${Math.round(lastFix.acc)} m` : 'Buscando señal GPS…';
+  p.textContent = tracking ? `Grabando recorrido · ${acc}` : acc;
+}
+async function lockScreen() {
+  try { if (settings.keepAwake && 'wakeLock' in navigator && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch (e) {}
+}
+function unlockScreen() { try { if (wake) wake.release(); } catch (e) {} wake = null; }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && tracking) lockScreen(); });
+
+/* ====================================================================
+ *  Exportación
+ * ==================================================================== */
+const toObj = (it) => it.pts.map(([lat, lng]) => ({ lat, lng }));
+const hex2kml = (h, a = 'ff') => a + h.slice(5, 7) + h.slice(3, 5) + h.slice(1, 3);
+const xml = esc;
+const ring = (it) => { const r = it.pts.map(([lat, lng]) => [lng, lat]); const f = r[0], l = r[r.length - 1]; if (f[0] !== l[0] || f[1] !== l[1]) r.push(f); return r; };
+
+function summaryText(it) {
+  const c = centroid(toObj(it));
+  const lines = [it.name];
+  if (folderName(it.folder)) lines.push(`Carpeta: ${folderName(it.folder)}`);
+  if (it.type === 'area') {
+    lines.push(`Área: ${fmtArea(it.area, 'ha')} (${fmtArea(it.area, 'm2')})`, `Perímetro: ${fmtDist(it.perim, 'metric')}`);
+  } else lines.push(`Distancia: ${fmtDist(it.length, 'metric')}`);
+  lines.push(`Puntos: ${it.pts.length}`);
+  if (it.notes) lines.push(`Notas: ${it.notes}`);
+  if (c) lines.push(`Ubicación: https://www.google.com/maps?q=${c.lat.toFixed(6)},${c.lng.toFixed(6)}`);
+  lines.push(`Medido el ${fmtDate(it.created)} con Agromap`);
+  return lines.join('\n');
+}
+
+function toKML(list) {
+  const styles = list.map((it) => `<Style id="s${it.id}"><LineStyle><color>${hex2kml(itemColor(it))}</color><width>3</width></LineStyle><PolyStyle><color>${hex2kml(itemColor(it), '55')}</color></PolyStyle></Style>`).join('');
+  const mk = (it) => {
+    const desc = it.type === 'area'
+      ? `Área: ${fmtArea(it.area, 'ha')} (${fmtArea(it.area, 'm2')})\nPerímetro: ${fmtDist(it.perim, 'metric')}`
+      : `Distancia: ${fmtDist(it.length, 'metric')}`;
+    const geom = it.type === 'area'
+      ? `<Polygon><tessellate>1</tessellate><outerBoundaryIs><LinearRing><coordinates>${ring(it).map(([x, y]) => `${x},${y},0`).join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon>`
+      : `<LineString><tessellate>1</tessellate><coordinates>${it.pts.map(([y, x]) => `${x},${y},0`).join(' ')}</coordinates></LineString>`;
+    return `<Placemark><name>${xml(it.name)}</name><description>${xml(desc + (it.notes ? '\nNotas: ' + it.notes : ''))}</description><styleUrl>#s${it.id}</styleUrl><ExtendedData><Data name="tipo"><value>${it.type}</value></Data><Data name="area_m2"><value>${it.area.toFixed(2)}</value></Data><Data name="area_ha"><value>${(it.area / 1e4).toFixed(4)}</value></Data><Data name="perimetro_m"><value>${it.perim.toFixed(2)}</value></Data><Data name="longitud_m"><value>${it.length.toFixed(2)}</value></Data></ExtendedData>${geom}</Placemark>`;
+  };
+  const inFolders = sortedFolders().filter((f) => list.some((i) => i.folder === f.id)).map((f) => `<Folder><name>${xml(f.name)}</name>${list.filter((i) => i.folder === f.id).map(mk).join('')}</Folder>`).join('');
+  const marks = inFolders + list.filter((i) => !folderById(i.folder)).map(mk).join('');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Agromap</name>${styles}${marks}</Document></kml>`;
+}
+
+function toGeoJSON(list) {
+  const feats = list.map((it) => {
+    let coords = ring(it);
+    // RFC 7946: anillo exterior en sentido antihorario
+    let s = 0; for (let i = 0; i < coords.length - 1; i++) s += coords[i][0] * coords[i + 1][1] - coords[i + 1][0] * coords[i][1];
+    if (it.type === 'area' && s < 0) coords = coords.slice().reverse();
+    return {
+      type: 'Feature',
+      properties: { nombre: it.name, tipo: it.type, notas: it.notes, carpeta: folderName(it.folder), color: itemColor(it), area_m2: +it.area.toFixed(2), area_ha: +(it.area / 1e4).toFixed(4), perimetro_m: +it.perim.toFixed(2), longitud_m: +it.length.toFixed(2), creado: new Date(it.created).toISOString() },
+      geometry: it.type === 'area' ? { type: 'Polygon', coordinates: [coords] } : { type: 'LineString', coordinates: it.pts.map(([y, x]) => [x, y]) }
+    };
+  });
+  return JSON.stringify({ type: 'FeatureCollection', features: feats }, null, 2);
+}
+
+function toCSV(list) {
+  const q = (v) => { const s = String(v ?? ''); return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const head = ['nombre', 'carpeta', 'tipo', 'area_ha', 'area_m2', 'perimetro_m', 'longitud_m', 'vertices', 'centroide_lat', 'centroide_lng', 'notas', 'fecha', 'wkt'];
+  const rows = list.map((it) => {
+    const c = centroid(toObj(it)) || { lat: '', lng: '' };
+    const wkt = it.type === 'area' ? `POLYGON((${ring(it).map(([x, y]) => `${x} ${y}`).join(', ')}))` : `LINESTRING(${it.pts.map(([y, x]) => `${x} ${y}`).join(', ')})`;
+    return [it.name, folderName(it.folder), it.type === 'area' ? 'área' : 'distancia', (it.area / 1e4).toFixed(4), it.area.toFixed(2), it.perim.toFixed(2), it.length.toFixed(2), it.pts.length, c.lat === '' ? '' : c.lat.toFixed(7), c.lng === '' ? '' : c.lng.toFixed(7), it.notes, new Date(it.created).toISOString(), wkt].map(q).join(',');
+  });
+  return '﻿' + [head.join(','), ...rows].join('\r\n');
+}
+
+function toGPX(list) {
+  const trks = list.map((it) => {
+    const pts = it.type === 'area' ? ring(it).map(([x, y]) => [y, x]) : it.pts;
+    return `<trk><name>${xml(it.name)}</name><desc>${xml(it.type === 'area' ? 'Área ' + fmtArea(it.area, 'ha') : 'Distancia ' + fmtDist(it.length, 'metric'))}</desc><trkseg>${pts.map(([la, lo]) => `<trkpt lat="${la}" lon="${lo}"></trkpt>`).join('')}</trkseg></trk>`;
+  }).join('');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Agromap" xmlns="http://www.topografix.com/GPX/1/1">${trks}</gpx>`;
+}
+
+function toBackup(list, all) {
+  const fs = all ? folders : folders.filter((f) => list.some((i) => i.folder === f.id));
+  return JSON.stringify({ app: 'agromap', version: 2, exported: new Date().toISOString(), folders: fs, items: list }, null, 1);
+}
+
+function renderPNG(it) {
+  return new Promise((resolve) => {
+    const W = 1080, H = 1400, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d'); g.textBaseline = 'alphabetic';
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#14532d'; g.fillRect(0, 0, W, 150);
+    g.fillStyle = '#fff'; g.font = '700 52px system-ui,sans-serif';
+    let title = it.name; while (g.measureText(title).width > W - 96 && title.length > 4) title = title.slice(0, -2);
+    if (title !== it.name) title += '…';
+    g.fillText(title, 48, 82);
+    g.font = '400 28px system-ui,sans-serif'; g.fillStyle = '#bbf7d0'; g.fillText('Agromap', 48, 124);
+    // dibujo
+    const box = { x: 48, y: 190, w: W - 96, h: 700 };
+    g.fillStyle = '#f0fdf4'; g.fillRect(box.x, box.y, box.w, box.h);
+    g.strokeStyle = '#d1fae5'; g.lineWidth = 2; g.strokeRect(box.x, box.y, box.w, box.h);
+    const P = toObj(it), lat0 = P.reduce((s, p) => s + p.lat, 0) / P.length, lng0 = P.reduce((s, p) => s + p.lng, 0) / P.length, kx = Math.cos(lat0 * D2R);
+    const XY = P.map((p) => [(p.lng - lng0) * kx, -(p.lat - lat0)]);
+    const xs = XY.map((p) => p[0]), ys = XY.map((p) => p[1]);
+    const minx = Math.min(...xs), maxx = Math.max(...xs), miny = Math.min(...ys), maxy = Math.max(...ys);
+    const pad = 70, sc = Math.min((box.w - 2 * pad) / ((maxx - minx) || 1e-9), (box.h - 2 * pad) / ((maxy - miny) || 1e-9));
+    const ox = box.x + (box.w - (maxx - minx) * sc) / 2 - minx * sc, oy = box.y + (box.h - (maxy - miny) * sc) / 2 - miny * sc;
+    const S = XY.map(([x, y]) => [ox + x * sc, oy + y * sc]);
+    g.beginPath(); S.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+    if (it.type === 'area') { g.closePath(); g.fillStyle = itemColor(it) + '40'; g.fill(); }
+    g.lineJoin = 'round'; g.lineWidth = 7; g.strokeStyle = itemColor(it); g.stroke();
+    S.forEach(([x, y]) => { g.beginPath(); g.arc(x, y, 11, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 5; g.strokeStyle = itemColor(it); g.stroke(); });
+    if (S.length <= 14) {
+      g.font = '600 24px system-ui,sans-serif'; g.textAlign = 'center';
+      const segs = it.type === 'area' ? S.length : S.length - 1;
+      for (let i = 0; i < segs; i++) {
+        const a = S[i], b = S[(i + 1) % S.length], d = fmtDistShort(dist(P[i], P[(i + 1) % P.length]), 'metric');
+        const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, w = g.measureText(d).width + 14;
+        g.fillStyle = 'rgba(255,255,255,.92)'; g.fillRect(mx - w / 2, my - 18, w, 32);
+        g.fillStyle = '#0f172a'; g.fillText(d, mx, my + 7);
+      }
+      g.textAlign = 'left';
+    }
+    // norte
+    g.fillStyle = '#14532d'; g.font = '700 30px system-ui,sans-serif'; g.textAlign = 'center';
+    g.fillText('N', box.x + box.w - 44, box.y + 44);
+    g.beginPath(); g.moveTo(box.x + box.w - 44, box.y + 54); g.lineTo(box.x + box.w - 54, box.y + 84); g.lineTo(box.x + box.w - 34, box.y + 84); g.closePath(); g.fill();
+    g.textAlign = 'left';
+    // datos
+    let y = 960;
+    g.fillStyle = '#64748b'; g.font = '700 26px system-ui,sans-serif'; g.fillText(it.type === 'area' ? 'ÁREA' : 'DISTANCIA', 48, y);
+    g.fillStyle = '#14532d'; g.font = '800 92px system-ui,sans-serif';
+    g.fillText(it.type === 'area' ? fmtArea(it.area, 'ha') : fmtDist(it.length, 'metric'), 48, y + 96);
+    g.fillStyle = '#334155'; g.font = '500 34px system-ui,sans-serif';
+    if (it.type === 'area') { g.fillText(fmtArea(it.area, 'm2'), 48, y + 150); g.fillText('Perímetro: ' + fmtDist(it.perim, 'metric'), 48, y + 200); }
+    g.fillText(`Vértices: ${it.pts.length}`, it.type === 'area' ? 600 : 48, it.type === 'area' ? y + 150 : y + 150);
+    const cc = centroid(P);
+    g.fillStyle = '#64748b'; g.font = '400 28px system-ui,sans-serif';
+    if (cc) g.fillText(`Centro: ${cc.lat.toFixed(6)}, ${cc.lng.toFixed(6)}`, 48, y + 262);
+    g.fillText(fmtDate(it.created), 48, y + 304);
+    if (it.notes) {
+      g.fillStyle = '#0f172a'; g.font = '400 28px system-ui,sans-serif';
+      const words = it.notes.split(/\s+/); let line = '', yy = y + 350, lines = 0;
+      for (const w of words) { const t = line ? line + ' ' + w : w; if (g.measureText(t).width > W - 96) { g.fillText(line, 48, yy); yy += 38; line = w; if (++lines >= 2) break; } else line = t; }
+      if (lines < 2 && line) g.fillText(line, 48, yy);
+    }
+    c.toBlob((b) => resolve(b), 'image/png');
+  });
+}
+
+function downloadBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 4000);
+}
+async function deliver(blob, name, mime, how) {
+  const file = new File([blob], name, { type: mime });
+  if (how === 'share') {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    downloadBlob(blob, name);
+    toast('Este navegador no permite compartir este tipo de archivo: se descargó en tu dispositivo. Compártelo desde «Archivos».', 5200);
+    return;
+  }
+  downloadBlob(blob, name);
+  toast('Guardado en Descargas: ' + name + '. Para enviarlo, ábrelo desde «Archivos».', 5200);
+}
+async function shareText(it) {
+  const text = summaryText(it);
+  if (navigator.share) { try { await navigator.share({ title: it.name, text }); } catch (e) {} }
+  else { try { await navigator.clipboard.writeText(text); toast('Resumen copiado al portapapeles'); } catch (e) { toast('No se pudo compartir'); } }
+}
+
+/* KMZ = ZIP con un doc.kml dentro (sin librerías) */
+let _crcT = null;
+function crc32(u8) {
+  if (!_crcT) { _crcT = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; _crcT[n] = c >>> 0; } }
+  let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = _crcT[(c ^ u8[i]) & 255] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+async function deflateRaw(u8) {
+  const cs = new CompressionStream('deflate-raw');
+  const w = cs.writable.getWriter(); w.write(u8); w.close();
+  return new Uint8Array(await new Response(cs.readable).arrayBuffer());
+}
+async function zipOne(name, data) {
+  const nm = new TextEncoder().encode(name), crc = crc32(data);
+  let body = data, method = 0;
+  if (typeof CompressionStream !== 'undefined') { try { const d = await deflateRaw(data); if (d.length < data.length) { body = d; method = 8; } } catch (e) {} }
+  const d = new Date(), time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  const lh = new DataView(new ArrayBuffer(30)), ch = new DataView(new ArrayBuffer(46)), eo = new DataView(new ArrayBuffer(22));
+  lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, method, true); lh.setUint16(10, time, true); lh.setUint16(12, date, true);
+  lh.setUint32(14, crc, true); lh.setUint32(18, body.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, nm.length, true); lh.setUint16(28, 0, true);
+  ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, method, true); ch.setUint16(12, time, true); ch.setUint16(14, date, true);
+  ch.setUint32(16, crc, true); ch.setUint32(20, body.length, true); ch.setUint32(24, data.length, true); ch.setUint16(28, nm.length, true); ch.setUint32(42, 0, true);
+  const cdSize = 46 + nm.length, cdOff = 30 + nm.length + body.length;
+  eo.setUint32(0, 0x06054b50, true); eo.setUint16(8, 1, true); eo.setUint16(10, 1, true); eo.setUint32(12, cdSize, true); eo.setUint32(16, cdOff, true);
+  return new Blob([lh, nm, body, ch, nm, eo], { type: 'application/vnd.google-earth.kmz' });
+}
+async function toKMZ(list) { return zipOne('doc.kml', new TextEncoder().encode(toKML(list))); }
+
+const FORMATS = [
+  { k: 'kmz', label: 'KMZ', sub: 'Google Earth, Google Maps (archivo comprimido)', mime: 'application/vnd.google-earth.kmz', blob: toKMZ },
+  { k: 'kml', label: 'KML', sub: 'Google Earth, Google Maps', mime: 'application/vnd.google-earth.kml+xml', make: toKML },
+  { k: 'geojson', label: 'GeoJSON', sub: 'QGIS, ArcGIS, web', mime: 'application/geo+json', make: toGeoJSON },
+  { k: 'csv', label: 'CSV', sub: 'Excel: nombre, área, perímetro, WKT…', mime: 'text/csv', make: toCSV },
+  { k: 'gpx', label: 'GPX', sub: 'GPS y apps de campo', mime: 'application/gpx+xml', make: toGPX },
+  { k: 'json', label: 'Respaldo (.json)', sub: 'Para restaurar en esta app', mime: 'application/json', make: toBackup }
+];
+
+function openExport(ids) {
+  const list = ids && ids.length ? items.filter((i) => ids.includes(i.id)) : items.slice();
+  if (!list.length) { toast('No hay mediciones para exportar'); return; }
+  const single = list.length === 1 ? list[0] : null;
+  const oneFolder = !single && list.every((i) => i.folder && i.folder === list[0].folder);
+  const base = single ? slug(single.name) : (oneFolder ? slug(folderName(list[0].folder)) + '_' + stamp() : 'agromap_' + stamp());
+  const body = document.createElement('div');
+  body.innerHTML = `<p>${single ? esc(single.name) : list.length + ' mediciones'}</p>`;
+  const mkRow = (label, sub, onShare, onDl) => {
+    const r = document.createElement('div'); r.className = 'xrow';
+    r.innerHTML = `<div class="t"><b>${esc(label)}</b><small>${esc(sub)}</small></div>`;
+    if (onShare) { const bs = document.createElement('button'); bs.innerHTML = '<svg class="i"><use href="#i-share"/></svg>Compartir'; bs.onclick = onShare; r.appendChild(bs); }
+    if (onDl) { const bd = document.createElement('button'); bd.innerHTML = '<svg class="i"><use href="#i-download"/></svg>Bajar'; bd.onclick = onDl; r.appendChild(bd); }
+    body.appendChild(r);
+  };
+  if (single) mkRow('Resumen en texto', 'Para WhatsApp: área, perímetro y enlace al mapa', () => shareText(single));
+  if (single) mkRow('Imagen (PNG)', 'Ficha con el croquis y los datos', async () => deliver(await renderPNG(single), base + '.png', 'image/png', 'share'), async () => deliver(await renderPNG(single), base + '.png', 'image/png', 'download'));
+  const noShare = [];
+  FORMATS.forEach((f) => {
+    let ready = null; // el KMZ se prepara al abrir para poder compartirlo al instante
+    if (f.blob) f.blob(list).then((b) => { ready = b; }).catch(() => {});
+    const mk = () => (f.blob ? (ready || f.blob(list)) : new Blob([f.make(list)], { type: f.mime + ';charset=utf-8' }));
+    const run = async (how) => deliver(await mk(), `${base}.${f.k}`, f.mime, how);
+    // Chrome en Android solo deja compartir ciertos tipos (imagen, texto, CSV, PDF…): KMZ/KML/GeoJSON/GPX no
+    let canShare = true;
+    try { canShare = !!(navigator.canShare && navigator.canShare({ files: [new File(['x'], `${base}.${f.k}`, { type: f.mime })] })); } catch (e) { canShare = false; }
+    if (!canShare) noShare.push(f.label);
+    mkRow(f.label, canShare ? f.sub : f.sub + ' · se baja y se envía desde «Archivos»', canShare ? () => run('share') : null, () => run('download'));
+  });
+  if (noShare.length) {
+    const n = document.createElement('p'); n.style.cssText = 'font-size:13px;color:var(--mut);margin:10px 0 0';
+    n.innerHTML = 'En Android, el navegador no permite compartir directo los archivos ' + esc(noShare.join(', ')) + '. Pulsa <b>Bajar</b> y luego envíalo desde <b>Archivos → Descargas</b> (mantén pulsado el archivo → Compartir). El resumen, la imagen y el CSV sí se comparten directo.';
+    body.appendChild(n);
+  }
+  showSheet({ title: 'Exportar y compartir', body, actions: [{ text: 'Cerrar', cls: 'ghost' }] });
+}
+
+/* ====================================================================
+ *  Importación
+ * ==================================================================== */
+function featuresToItems(feats) {
+  const out = [];
+  feats.forEach((f, k) => {
+    const g = f.geometry || f; if (!g) return;
+    let pts = null, type = null;
+    if (g.type === 'Polygon') { pts = g.coordinates[0].map(([x, y]) => [y, x]); type = 'area'; }
+    else if (g.type === 'LineString') { pts = g.coordinates.map(([x, y]) => [y, x]); type = 'dist'; }
+    else if (g.type === 'MultiPolygon' && g.coordinates[0]) { pts = g.coordinates[0][0].map(([x, y]) => [y, x]); type = 'area'; }
+    if (!pts || pts.length < 2) return;
+    if (type === 'area' && pts.length > 3) { const a = pts[0], b = pts[pts.length - 1]; if (a[0] === b[0] && a[1] === b[1]) pts.pop(); }
+    const pr = f.properties || {};
+    const it = makeItem(type, pr.nombre || pr.name || pr.Name || `Importada ${k + 1}`, pr.notas || pr.description || '', pts);
+    it.folderName = pr.carpeta || pr.folder || null;
+    out.push(it);
+  });
+  return out;
+}
+function makeItem(type, name, notes, pts) {
+  const m = metricsOf(pts.map(([lat, lng]) => ({ lat, lng })), type);
+  const now = Date.now();
+  return { id: uid(), type, name: String(name).slice(0, 80), notes: String(notes || '').slice(0, 500), color: COLORS[Math.floor(Math.random() * COLORS.length)], pts, area: m.area, perim: m.perim, length: m.length, created: now, updated: now };
+}
+function parseKML(text) {
+  const doc = new DOMParser().parseFromString(text, 'text/xml');
+  const out = [];
+  const withFolder = (it, f) => { it.folderName = f || null; return it; };
+  const folderOf = (el) => { // carpeta (<Folder>) más cercana que contiene la marca
+    for (let n = el.parentNode; n && n.nodeType === 1; n = n.parentNode) {
+      if (n.nodeName === 'Folder') { for (const c of n.children) if (c.nodeName === 'name') return c.textContent.trim(); }
+    }
+    return null;
+  };
+  const parse = (el) => el.textContent.trim().split(/\s+/).map((s) => s.split(',').map(Number)).filter((a) => a.length >= 2 && !isNaN(a[0]) && !isNaN(a[1])).map(([x, y]) => [y, x]);
+  Array.from(doc.getElementsByTagName('Placemark')).forEach((pm, k) => {
+    const name = ((pm.getElementsByTagName('name')[0] || {}).textContent || `Importada ${k + 1}`).trim();
+    const notes = ((pm.getElementsByTagName('description')[0] || {}).textContent || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    const polys = Array.from(pm.getElementsByTagName('Polygon')), lines = Array.from(pm.getElementsByTagName('LineString'));
+    const many = polys.length + lines.length > 1;
+    const fname = folderOf(pm);
+    let idx = 0;
+    polys.forEach((poly) => {
+      const outer = poly.getElementsByTagName('outerBoundaryIs')[0] || poly;
+      const c = outer.getElementsByTagName('coordinates')[0]; if (!c) return;
+      const pts = parse(c); if (pts.length > 3) { const a = pts[0], b = pts[pts.length - 1]; if (a[0] === b[0] && a[1] === b[1]) pts.pop(); }
+      if (pts.length >= 3) out.push(withFolder(makeItem('area', many ? `${name} (${++idx})` : name, notes, pts), fname));
+    });
+    lines.forEach((ls) => {
+      const c = ls.getElementsByTagName('coordinates')[0]; if (!c) return;
+      const pts = parse(c); if (pts.length >= 2) out.push(withFolder(makeItem('dist', many ? `${name} (${++idx})` : name, notes, pts), fname));
+    });
+  });
+  return out;
+}
+// KMZ = ZIP con un .kml dentro. Lector mínimo (sin librerías) usando DecompressionStream.
+async function readKMZ(buf) {
+  const dv = new DataView(buf), u8 = new Uint8Array(buf), texts = [];
+  let e = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) { if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; } }
+  if (e < 0) throw new Error('zip');
+  const n = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true);
+  for (let k = 0; k < n; k++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nlen));
+    p += 46 + nlen + xlen + clen;
+    if (!/\.kml$/i.test(name)) continue;
+    const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
+    const data = u8.subarray(start, start + csize);
+    let out;
+    if (method === 0) out = data;
+    else if (method === 8) out = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    else continue;
+    texts.push(new TextDecoder().decode(out));
+  }
+  return texts;
+}
+async function importFile(file) {
+  try {
+    const buf = await file.arrayBuffer();
+    const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
+    let found = [], backupFolders = null;
+    if (/\.kmz$/i.test(file.name) || (head[0] === 0x50 && head[1] === 0x4b)) {
+      if (typeof DecompressionStream === 'undefined') { toast('Este navegador no puede abrir KMZ. Actualízalo o convierte el archivo a KML.', 5000); return; }
+      (await readKMZ(buf)).forEach((t) => found.push(...parseKML(t)));
+    } else {
+      const text = new TextDecoder().decode(buf);
+      if (/\.kml$/i.test(file.name) || /^\s*<\?xml|^\s*<kml/i.test(text)) found = parseKML(text);
+      else {
+        const j = JSON.parse(text);
+        if (j && (j.app === 'agromap' || j.app === 'medidor-parcelas') && Array.isArray(j.items)) {
+          const ids = new Set(items.map((i) => i.id));
+          found = j.items.filter((i) => i && Array.isArray(i.pts) && !ids.has(i.id));
+          backupFolders = Array.isArray(j.folders) ? j.folders : [];
+        } else if (j.type === 'FeatureCollection') found = featuresToItems(j.features || []);
+        else if (j.type === 'Feature') found = featuresToItems([j]);
+      }
+    }
+    if (!found.length) { toast('No se encontraron polígonos ni líneas nuevas en ese archivo', 4200); return; }
+
+    let where = '';
+    if (backupFolders) { // respaldo propio: se restauran las carpetas tal cual
+      const idMap = {};
+      backupFolders.forEach((f) => {
+        if (!f || !f.id || !f.name) return;
+        const ex = folders.find((x) => x.id === f.id) || folders.find((x) => x.name.toLowerCase() === String(f.name).toLowerCase());
+        if (ex) idMap[f.id] = ex.id; else { folders.push({ id: f.id, name: String(f.name).slice(0, 60), created: f.created || Date.now() }); idMap[f.id] = f.id; }
+      });
+      found.forEach((it) => { it.folder = it.folder ? (idMap[it.folder] || null) : null; });
+      persistFolders();
+    } else {
+      const names = Array.from(new Set(found.map((i) => i.folderName).filter(Boolean)));
+      if (found.length > 1 || folders.length || names.length) {
+        const baseName = file.name.replace(/\.[^.]+$/, '');
+        const initial = names.length ? 'file' : (folderById(folderFilter) ? folderFilter : (found.length > 1 ? '__new' : 'none'));
+        const choice = await pickFolder({
+          title: '¿Dónde guardar lo importado?', note: `${found.length} medición(es) en «${file.name}».`,
+          initial, defaultNew: baseName, okText: 'Importar',
+          extra: names.length ? [{ v: 'file', t: `Usar las carpetas del archivo (${names.length})` }] : []
+        });
+        if (choice === undefined) return;
+        found.forEach((it) => { it.folder = choice === 'file' ? (it.folderName ? makeFolder(it.folderName).id : null) : (choice === 'none' ? null : choice); });
+        where = choice === 'file' ? '' : (choice === 'none' ? '' : ' en «' + folderName(choice) + '»');
+      } else found.forEach((it) => { it.folder = null; });
+    }
+    found.forEach((it) => { delete it.folderName; });
+    items = found.concat(items); persistItems(); persistFolders(); drawSaved(); renderList();
+    const ha = found.filter((i) => i.type === 'area').reduce((t, i) => t + i.area, 0) / 1e4;
+    toast(`Importadas ${found.length} medición(es)${where}${ha ? ' · ' + fmt(ha, 2) + ' ha' : ''}`, 3800);
+    if (found.length <= 40) { try { map.fitBounds(L.latLngBounds(found.flatMap((i) => i.pts)), { padding: [40, 40], maxZoom: 18 }); } catch (e) {} }
+  } catch (e) { toast('No se pudo leer el archivo', 3500); }
+}
+
+/* ====================================================================
+ *  Lista de guardadas
+ * ==================================================================== */
+const sel = new Set();
+let folderFilter = 'all'; // 'all' | 'none' | id de carpeta
+function filteredList() {
+  const q = ($('#listQ').value || '').trim().toLowerCase();
+  return items.filter((i) => {
+    if (folderFilter === 'none' && folderById(i.folder)) return false;
+    if (folderFilter !== 'all' && folderFilter !== 'none' && i.folder !== folderFilter) return false;
+    return !q || (i.name + ' ' + i.notes + ' ' + folderName(i.folder)).toLowerCase().includes(q);
+  });
+}
+function updateSelBar(list) {
+  list = list || filteredList();
+  const ids = list.map((i) => i.id), n = ids.filter((id) => sel.has(id)).length;
+  const chk = $('#chkAll');
+  chk.checked = ids.length > 0 && n === ids.length; chk.indeterminate = n > 0 && n < ids.length;
+  $('#selCount').textContent = n ? `${n} seleccionada(s) de ${ids.length}` : `Seleccionar todas (${ids.length})`;
+  $('#btnMove').disabled = !n; $('#btnDelSel').disabled = !n;
+  $('#selBar').hidden = !ids.length;
+  $('#btnExportTxt').textContent = n ? `Exportar (${n})` : (!($('#listQ').value || '').trim() ? (folderFilter === 'all' ? 'Exportar todo' : 'Exportar carpeta') : 'Exportar lista');
+}
+let listOpen = false; // false = pantalla de carpetas; true = mediciones de una carpeta
+const totalHaOf = (arr) => arr.filter((i) => i.type === 'area').reduce((s_, i) => s_ + i.area, 0) / 1e4;
+function updateListHeader() {
+  const real = folderById(folderFilter);
+  $('#btnBack').hidden = !listOpen;
+  $('#btnHSearch').hidden = $('#btnHExport').hidden = $('#btnHAdd').hidden = listOpen;
+  $('#btnHMenu').hidden = !(listOpen && real);
+  $('#btnHMap').hidden = !listOpen;
+  $('#grpScreen').hidden = listOpen; $('#detailScreen').hidden = !listOpen;
+  $('#listTitle').textContent = !listOpen ? 'Carpetas' : (folderFilter === 'all' ? 'Todas las mediciones' : folderFilter === 'none' ? 'Sin carpeta' : (real ? real.name : ''));
+}
+function renderGroups() {
+  listOpen = false; folderFilter = 'all'; sel.clear();
+  updateListHeader();
+  const eye = (off) => `<svg><use href="#i-${off ? 'eyeoff' : 'eye'}"/></svg>`;
+  const row = (key, name, color, n, off) => `<div class="grow${off ? ' off' : ''}" data-g="${key}"><i class="gdot" style="background:${color}"></i><span class="gname">${esc(name)}</span><span class="gcnt">${n}</span><button class="gbtn" data-act="eye" aria-label="${off ? 'Mostrar en el mapa' : 'Ocultar del mapa'}">${eye(off)}</button><button class="gbtn" data-act="more" aria-label="Opciones"><svg><use href="#i-dots"/></svg></button></div>`;
+  const none = items.filter((i) => !folderById(i.folder)).length;
+  let h = row('none', 'Sin carpeta', NONE_COLOR, none, settings.hideNone);
+  sortedFolders().forEach((f) => { h += row(f.id, f.name, folderColor(f), items.filter((i) => i.folder === f.id).length, !!f.hidden); });
+  const anyHidden = settings.hideNone || folders.some((f) => f.hidden);
+  if (anyHidden) h += '<div class="gtotal"><button class="btn small" id="btnShowAll">Mostrar todas en el mapa</button></div>';
+  h += `<div class="gtotal">${items.length ? `${items.length} medición(es) · ${fmt(totalHaOf(items), 2)} ha en total` : 'Aún no hay mediciones. Mide un lote en «Medir» y pulsa Guardar, o importa un KML/KMZ desde Ajustes.'}${folders.length ? '' : '<br>Toca <b>＋</b> para crear tu primera carpeta.'}</div>`;
+  if (settings.showQuote !== false) h += `<div class="quote foot">${esc(quoteOfDay())}</div>`;
+  $('#grpScreen').innerHTML = h;
+  $('#listSub').textContent = folders.length ? `${folders.length} carpeta(s)` : '';
+}
+let listThumbs = false; // false = tarjetas con acciones, true = lista con miniaturas
+function openGroup(key, focusSearch, thumbs) {
+  listThumbs = !!thumbs;
+  folderFilter = key; listOpen = true; sel.clear(); $('#listQ').value = '';
+  renderList(); $('#listBody').scrollTop = 0;
+  if (focusSearch) setTimeout(() => $('#listQ').focus(), 60);
+}
+function closeGroup() { listOpen = false; folderFilter = 'all'; sel.clear(); $('#listQ').value = ''; renderGroups(); }
+function renderList() {
+  if (!listOpen) { renderGroups(); return; }
+  if (folderFilter !== 'all' && folderFilter !== 'none' && !folderById(folderFilter)) { closeGroup(); return; }
+  updateListHeader();
+  const list = filteredList();
+  const idset = new Set(list.map((i) => i.id));
+  Array.from(sel).forEach((id) => { if (!idset.has(id)) sel.delete(id); });
+  const scope = items.filter((i) => folderFilter === 'all' || (folderFilter === 'none' ? !folderById(i.folder) : i.folder === folderFilter));
+  $('#listSub').textContent = scope.length ? `${scope.length} medición(es) · ${fmt(totalHaOf(scope), 2)} ha` : 'Sin mediciones';
+  const body = $('#listBody');
+  if (!list.length) {
+    body.innerHTML = `<div class="empty">${!items.length ? 'Aquí aparecerán tus mediciones.<br>Mide un lote en la pestaña «Medir» y pulsa <b>Guardar</b>.'
+      : (folderFilter !== 'all' && !($('#listQ').value || '').trim() ? 'Esta carpeta está vacía.<br>Abre «Todas las mediciones», marca las que quieras y usa <b>Mover</b>.<br><br><button class="btn small" id="btnSeeAll">Ver todas las mediciones</button>' : 'Sin resultados.')}</div>`;
+  } else if (listThumbs) {
+    body.innerHTML = list.map((it) => {
+      const isA = it.type === 'area';
+      const l1 = isA ? fmtArea(it.area || 0, settings.areaUnit) : fmtDist(it.length || 0, settings.distSystem);
+      const l2 = isA ? fmtDist(it.perim || 0, settings.distSystem) : `${it.pts.length} puntos`;
+      return `<div class="trow" data-id="${it.id}"><div class="tth" data-tid="${it.id}"></div><div class="ttx"><b>${esc(it.name || 'Sin nombre')}</b>
+        <div class="tl"><svg><use href="#i-${isA ? 'area' : 'ruler'}"/></svg>${l1}</div><div class="tl"><svg><use href="#i-${isA ? 'perim' : 'pin'}"/></svg>${l2}</div></div></div>`;
+    }).join('');
+    attachThumbs();
+  } else {
+    body.innerHTML = list.map((it) => {
+      const main = it.type === 'area' ? fmtArea(it.area, settings.areaUnit) : fmtDist(it.length, settings.distSystem);
+      const sub = it.type === 'area' ? `Perímetro ${fmtDist(it.perim, settings.distSystem)} · ${it.pts.length} puntos` : `${it.pts.length} puntos`;
+      const ftag = folderName(it.folder) && folderFilter === 'all' ? `<span class="ftag">📁 ${esc(folderName(it.folder))}</span>` : '';
+      return `<div class="card" data-id="${it.id}">
+        <label class="chk"><input type="checkbox" data-act="sel" ${sel.has(it.id) ? 'checked' : ''}></label>
+        <div class="cbody">
+          <div class="ctitle"><i class="dot" style="background:${itemColor(it)}"></i>${esc(it.name)}</div>
+          ${ftag ? `<div style="margin-top:3px">${ftag}</div>` : ''}
+          <div class="cmain">${main}</div>
+          <div class="csub">${sub} · ${fmtDate(it.updated)}</div>
+          ${it.notes ? `<div class="cnote">${esc(it.notes)}</div>` : ''}
+          <div class="cacts">
+            <button data-act="view"><svg class="i"><use href="#i-eye"/></svg>Ver</button>
+            <button data-act="edit"><svg class="i"><use href="#i-edit"/></svg>Editar</button>
+            <button data-act="export"><svg class="i"><use href="#i-share"/></svg>Exportar</button>
+            <button data-act="del" class="del"><svg class="i"><use href="#i-trash"/></svg>Borrar</button>
+          </div>
+        </div></div>`;
+    }).join('');
+  }
+  $('#detailScreen').classList.toggle('thumbs', listThumbs && !!list.length);
+  $('#btnViewIcon').setAttribute('href', listThumbs ? '#i-cards' : '#i-list');
+  $('#btnViewMode').title = listThumbs ? 'Ver en detalle' : 'Ver en lista con miniaturas';
+  updateSelBar(list);
+}
+$('#btnViewMode').addEventListener('click', () => { listThumbs = !listThumbs; renderList(); $('#listBody').scrollTop = 0; toast(listThumbs ? 'Vista: lista con miniaturas' : 'Vista: detalle', 1600); });
+$('#listBody').addEventListener('click', (e) => {
+  const r = e.target.closest('.trow'); if (!r) return;
+  const it = items.find((i) => i.id === r.dataset.id); if (!it) return;
+  if (!itemShown(it)) toast('Esta carpeta está oculta en el mapa', 3000);
+  go('measure');
+  setTimeout(() => { map.fitBounds(L.latLngBounds(it.pts), { padding: [50, 50], maxZoom: 19 }); if (itemShown(it)) pickItem(it.id); }, 80);
+});
+
+/* Miniaturas: imagen satelital (Esri) con el polígono encima; si no hay internet queda solo el polígono. */
+const thumbCache = new Map(); let thumbQ = [], thumbBusy = 0, thumbIO = null;
+function hexA(hex, a) { const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return `rgba(34,197,94,${a})`; const n = parseInt(m[1], 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; }
+const thumbKey = (it) => [it.id, it.updated, it.pts.length, itemColor(it), settings.satZoom].join('|');
+function loadTile(url) {
+  return new Promise((res) => { const im = new Image(); im.crossOrigin = 'anonymous'; const t = setTimeout(() => res(null), 7000); im.onload = () => { clearTimeout(t); res(im); }; im.onerror = () => { clearTimeout(t); res(null); }; im.src = url; });
+}
+async function buildThumb(it) {
+  const S = 168, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+  g.fillStyle = '#2b3a33'; g.fillRect(0, 0, S, S);
+  const mx = (lng) => (lng + 180) / 360, my = (lat) => { const sn = Math.sin(lat * D2R); return 0.5 - Math.log((1 + sn) / (1 - sn)) / (4 * Math.PI); };
+  const W = it.pts.map(([la, lo]) => [mx(lo), my(la)]);
+  const xs = W.map((p) => p[0]), ys = W.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const span = Math.max(x1 - x0, y1 - y0, 1e-9), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const zmax = Math.min(Number(settings.satZoom) || 17, 19);
+  const zv = Math.min(Math.log2((S * 0.78) / (256 * span)), zmax + 1), zt = Math.max(0, Math.min(Math.round(zv), zmax));
+  const Wv = 256 * Math.pow(2, zv), N = Math.pow(2, zt), ts = Wv / N;
+  const sx = (u) => S / 2 + (u - cx) * Wv, sy = (v) => S / 2 + (v - cy) * Wv;
+  {
+    const tx0 = Math.floor((cx - S / 2 / Wv) * N), tx1 = Math.floor((cx + S / 2 / Wv) * N);
+    const ty0 = Math.max(0, Math.floor((cy - S / 2 / Wv) * N)), ty1 = Math.min(N - 1, Math.floor((cy + S / 2 / Wv) * N));
+    const jobs = [];
+    for (let tx = tx0; tx <= tx1; tx++) for (let ty = ty0; ty <= ty1; ty++) {
+      const wx = ((tx % N) + N) % N;
+      jobs.push(loadTile(ESRI_BASE + `World_Imagery/MapServer/tile/${zt}/${ty}/${wx}`).then((im) => { if (im) g.drawImage(im, sx(tx / N), sy(ty / N), ts + 0.6, ts + 0.6); }));
+    }
+    await Promise.all(jobs);
+  }
+  const col = itemColor(it), P = W.map(([u, v]) => [sx(u), sy(v)]);
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  g.beginPath(); P.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+  if (it.type === 'area') { g.closePath(); g.fillStyle = hexA(col, 0.5); g.fill(); g.strokeStyle = col; g.lineWidth = 3; }
+  else { g.strokeStyle = col; g.lineWidth = 5; }
+  g.stroke();
+  try { return { src: c.toDataURL('image/jpeg', 0.82) }; } catch (e) { return { canvas: c }; }
+}
+function showThumb(el, v) {
+  if (!el || !el.isConnected) return;
+  el.textContent = '';
+  if (v.src) { const im = new Image(); im.src = v.src; im.alt = ''; el.appendChild(im); }
+  else { const c = document.createElement('canvas'); c.width = v.canvas.width; c.height = v.canvas.height; c.getContext('2d').drawImage(v.canvas, 0, 0); el.appendChild(c); }
+}
+function pumpThumbs() {
+  while (thumbBusy < 3 && thumbQ.length) {
+    const { el, it } = thumbQ.shift();
+    if (!el.isConnected) continue;
+    thumbBusy++;
+    buildThumb(it).then((v) => { thumbCache.set(thumbKey(it), v); showThumb(el, v); }).catch(() => {}).finally(() => { thumbBusy--; pumpThumbs(); });
+  }
+}
+function attachThumbs() {
+  thumbQ = [];
+  if (thumbIO) thumbIO.disconnect();
+  const els = $$('#listBody .tth');
+  const want = (el) => { const it = items.find((i) => i.id === el.dataset.tid); if (!it || it.pts.length < 2) return; const v = thumbCache.get(thumbKey(it)); if (v) showThumb(el, v); else { thumbQ.push({ el, it }); pumpThumbs(); } };
+  if ('IntersectionObserver' in window) {
+    thumbIO = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { thumbIO.unobserve(e.target); want(e.target); } }), { root: $('#listBody'), rootMargin: '300px' });
+    els.forEach((el) => thumbIO.observe(el));
+  } else els.forEach(want);
+}
+$('#listBody').addEventListener('click', async (e) => {
+  const card = e.target.closest('.card'); if (!card) return;
+  const id = card.dataset.id, it = items.find((i) => i.id === id), actEl = e.target.closest('[data-act]');
+  if (!it || !actEl) return;
+  const act = actEl.dataset.act;
+  if (act === 'sel') { actEl.checked ? sel.add(id) : sel.delete(id); updateSelBar(); }
+  else if (act === 'view') { if (!itemShown(it)) toast('Esta carpeta está oculta en el mapa', 3000); go('measure'); setTimeout(() => { map.fitBounds(L.latLngBounds(it.pts), { padding: [50, 50], maxZoom: 19 }); if (itemShown(it)) pickItem(it.id); else toast(it.name); }, 80); }
+  else if (act === 'export') openExport([id]);
+  else if (act === 'del') {
+    if (await confirmDlg('¿Eliminar medición?', `«${it.name}» irá a la papelera. Podrás restaurarla desde Ajustes durante ${TRASH_DAYS} días.`, 'Eliminar', true)) {
+      trashItems([it]); items = items.filter((i) => i.id !== id); sel.delete(id); persistItems(); drawSaved(); renderList();
+      toast('Enviada a la papelera (Ajustes → Papelera)', 3200);
+    }
+  } else if (act === 'edit') editMenu(it);
+});
+$('#listQ').addEventListener('input', renderList);
+
+/* Seleccionar todas / acciones en lote */
+$('#chkAll').addEventListener('change', (e) => {
+  const list = filteredList();
+  if (e.target.checked) list.forEach((i) => sel.add(i.id)); else list.forEach((i) => sel.delete(i.id));
+  $$('#listBody input[data-act=sel]').forEach((c) => { c.checked = sel.has(c.closest('.card').dataset.id); });
+  updateSelBar(list);
+});
+$('#btnMove').addEventListener('click', async () => {
+  const ids = Array.from(sel); if (!ids.length) return;
+  const chosen = ids.map((id) => (items.find((i) => i.id === id) || {}).folder || null);
+  const same = chosen.every((f) => f === chosen[0]);
+  const choice = await pickFolder({ title: `Mover ${ids.length} medición(es) a…`, initial: same ? (chosen[0] || 'none') : 'none', okText: 'Mover' });
+  if (choice === undefined) return;
+  const target = choice === 'none' ? null : choice;
+  items.forEach((i) => { if (sel.has(i.id)) i.folder = target; });
+  persistItems(); sel.clear(); renderList();
+  toast(`${ids.length} medición(es) ${target ? 'movida(s) a «' + folderName(target) + '»' : 'sin carpeta'}`, 3200);
+});
+$('#btnDelSel').addEventListener('click', async () => {
+  const ids = Array.from(sel); if (!ids.length) return;
+  if (!(await confirmDlg(`¿Eliminar ${ids.length} medición(es)?`, `Irán a la papelera. Podrás restaurarlas desde Ajustes durante ${TRASH_DAYS} días.`, 'Eliminar', true))) return;
+  trashItems(items.filter((i) => sel.has(i.id))); items = items.filter((i) => !sel.has(i.id)); sel.clear(); persistItems(); drawSaved(); renderList();
+  toast(`${ids.length} medición(es) enviadas a la papelera`, 3200);
+});
+$('#btnExportSel').addEventListener('click', () => {
+  const ids = sel.size ? Array.from(sel) : filteredList().map((i) => i.id);
+  if (!ids.length) { toast('No hay mediciones para exportar'); return; }
+  openExport(ids);
+});
+
+/* Frase motivadora del día: una distinta cada día, sin repetirse hasta agotar la lista (funciona sin internet). */
+const QUOTES = ["Hoy es un buen día para empezar algo que mañana te alegre haber empezado.","No tienes que hacerlo perfecto, solo tienes que empezar.","Un paso pequeño hoy vale más que un gran plan que nunca arranca.","Respira, ordena tus prioridades y avanza con calma.","Lo que haces con constancia termina hablando más fuerte que lo que prometes.","Cada mañana es una hoja en blanco: escribe una buena.","Tu actitud de hoy es el clima de tu jornada.","Hazlo con ganas y el cansancio pesará menos.","Los grandes resultados empiezan con decisiones pequeñas.","Hoy puedes ser un poco mejor que ayer, y eso ya es ganar.","Confía en tu proceso, aunque todavía no veas el final.","Empieza donde estás, con lo que tienes.","Un día bien empezado ya es medio día ganado.","Lo difícil de hoy será tu experiencia de mañana.","Sonríe: tu ánimo también contagia al equipo.","La disciplina te lleva donde la motivación no alcanza.","Agradece lo que tienes y ve por lo que sigue.","Nadie avanza solo: suma, escucha y comparte.","Haz hoy lo que tu yo de mañana te agradecerá.","Que el apuro no te quite la calma ni la claridad.","Cada error es una lección con precio ya pagado.","Hoy elige avanzar, aunque sea despacio.","Tu esfuerzo silencioso de hoy es el logro visible de mañana.","Sé amable contigo: estás haciendo más de lo que crees.","Lo importante primero, lo urgente enseguida, lo demás después.","Un buen día no se espera, se construye desde temprano.","La constancia le gana al talento cuando el talento se distrae.","No compares tu capítulo uno con el capítulo diez de otro.","Termina lo que empezaste y empieza con ganas lo que sigue.","Si hoy te cuesta, recuerda por qué comenzaste.","Cada día trae una oportunidad nueva; atrápala con las dos manos.","Haz las cosas bien aunque nadie te mire.","Tu mejor versión se entrena todos los días.","Pensar en grande, actuar paso a paso.","Hoy tienes tiempo para lo que de verdad importa.","Un problema es una oportunidad que llegó disfrazada.","Empieza con una tarea y deja que el impulso haga el resto.","Cuida tu energía: es tu mejor herramienta de trabajo.","La paciencia también es una forma de avanzar.","Lo que hoy practicas, mañana lo dominas.","Haz de hoy un día del que puedas sentirte orgulloso.","Escucha más, juzga menos y aprenderás el doble.","Tu palabra y tu constancia son tu mejor carta de presentación.","No esperes el momento perfecto: crea el momento.","Con buena actitud, hasta lo difícil se vuelve posible.","Un respiro profundo, una meta clara y a caminar.","Los límites que más pesan suelen estar en la cabeza.","Que tu primera decisión del día sea intentarlo.","Quien se levanta con propósito ya va con ventaja.","Rodéate de gente que sume y sé alguien que suma.","Lo que siembras en tus hábitos lo cosechas en tu vida.","Tu futuro se parece a lo que haces hoy, no a lo que piensas hacer.","Agradece el reto: te está haciendo más fuerte.","Hoy no te exijas ser perfecto, exígete ser constante.","Cada pequeña victoria cuenta, celébrala.","El orden en la mañana trae calma durante todo el día.","Nunca subestimes el poder de un buen comienzo.","Haz una pausa, respira y vuelve con la mente clara.","Ser constante es hacer bien lo simple, una y otra vez.","Si puedes imaginarlo con claridad, ya empezaste a lograrlo.","Aprende algo nuevo hoy, aunque sea pequeño.","Que tus acciones de hoy sean coherentes con tus sueños.","Una mente tranquila decide mejor.","Mereces el descanso, pero primero disfruta el avance.","Pide ayuda cuando la necesites: eso también es fortaleza.","Hoy es el día ideal para dejar de postergar.","La fe en uno mismo se construye cumpliendo lo que uno se propone.","Haz que el día cuente, aunque sea con una sola cosa bien hecha.","Persistir no es repetir sin cambiar, es mejorar sin rendirse.","Tu esfuerzo de hoy abre puertas que todavía no ves.","Enfócate en lo que sí puedes controlar.","Cada amanecer es una invitación a volver a intentarlo.","Menos excusas, más acciones pequeñas y constantes.","Habla con respeto, trabaja con orden y confía en tu equipo.","Las metas grandes se logran con jornadas ordinarias bien vividas.","Tu energía de hoy marca el ritmo de quienes te rodean.","Lo que te inquieta hoy, mañana será una anécdota superada.","Date permiso de empezar de nuevo cuantas veces haga falta.","No hay atajos para lo que vale la pena, pero sí hay compañía en el camino.","Empieza el día con gratitud y verás cómo cambia el resto.","Prioriza lo que te acerca a tu meta y suelta lo que no.","La calma es una ventaja que se entrena.","El éxito de hoy puede ser simplemente no rendirte.","Que el miedo a fallar no te quite la oportunidad de intentar.","Cada vez que insistes, te vuelves más hábil.","Hoy, haz algo por tu yo del futuro.","Rinde al máximo con lo que tienes y mejora poco a poco.","Un día de esfuerzo honesto nunca se pierde.","Mantén la cabeza fría y el corazón dispuesto.","Si el camino es largo, disfruta de los pasos.","La buena suerte suele llegar a quien madruga con ganas.","Tu historia la escribes tú, una jornada a la vez.","Hoy corrige lo que puedas, aprende lo que debas y sigue.","Vive el presente: es donde realmente ocurre todo.","La humildad abre puertas que el orgullo cierra.","Cuando todo parezca cuesta arriba, recuerda que la vista arriba es mejor.","Elige hoy una meta y dale tu mejor energía.","Trabaja con propósito y descansa con la conciencia tranquila.","Lo que hoy parece rutina es lo que te hace fuerte.","Hay días para lograr y días para aprender, ambos suman.","Que tu mejor idea de hoy no se quede solo en idea.","Un abrazo, un saludo amable y una buena actitud ya son un gran comienzo.","Tu constancia silenciosa vale más que mil promesas.","Empieza con calma, termina con orgullo.","Hoy será un buen día porque tú vas a hacerlo bueno."];
+function quoteOfDay(d) {
+  d = d || new Date();
+  const day = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+  return QUOTES[((day * 37) % QUOTES.length + QUOTES.length) % QUOTES.length];
+}
+function refreshQuote() {
+  const q = $('#quoteMeasure');
+  q.hidden = settings.showQuote === false;
+  if (!q.hidden) q.textContent = '“' + quoteOfDay() + '”';
+  syncPanel();
+}
+function syncPanel() { $('#panel').hidden = !(document.body.classList.contains('measuring') || !$('#quoteMeasure').hidden); }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { refreshQuote(); if (!listOpen && state.tab === 'list') renderGroups(); } });
+
+/* Carpetas */
+async function newFolderFlow() {
+  const nm = await nameDialog({ title: 'Nueva carpeta', okText: 'Crear', label: 'Nombre de la carpeta' });
+  if (nm === undefined) return;
+  const fo = makeFolder(nm); renderList();
+  toast(`Carpeta «${fo.name}» creada`, 3000);
+}
+async function renameFolderFlow(f) {
+  const nm = await nameDialog({ title: 'Renombrar carpeta', value: f.name, exceptId: f.id, label: 'Nombre de la carpeta' });
+  if (nm === undefined) return;
+  f.name = nm; persistFolders(); renderList();
+}
+async function deleteFolderFlow(f) {
+  const n = items.filter((i) => i.folder === f.id).length;
+  if (!(await confirmDlg('¿Eliminar carpeta?', `Se eliminará la carpeta «${f.name}».${n ? ` Sus ${n} medición(es) NO se borran: pasan a «Sin carpeta».` : ''}`, 'Eliminar carpeta', true))) return;
+  items.forEach((i) => { if (i.folder === f.id) i.folder = null; });
+  folders = folders.filter((x) => x.id !== f.id);
+  persistItems(); persistFolders(); sel.clear(); drawSaved();
+  if (listOpen && folderFilter === f.id) closeGroup(); else renderList();
+}
+function colorFolderFlow(f) {
+  const cur = folderColor(f);
+  const body = document.createElement('div');
+  body.innerHTML = `<div class="colors" style="flex-wrap:wrap">${FOLDER_COLORS.map((c) => `<label><input type="radio" name="fc" value="${c}" ${c === cur ? 'checked' : ''}><i style="background:${c}"></i></label>`).join('')}</div>`;
+  showSheet({ title: `Color de «${f.name}»`, body, actions: [
+    { text: 'Cancelar', cls: 'ghost' },
+    { text: 'Aplicar', onClick: () => {
+      const c = ($('input[name=fc]:checked', body) || {}).value || cur;
+      f.color = c; persistFolders();
+      items.forEach((i) => { if (i.folder === f.id) i.color = c; }); persistItems(); drawSaved();
+      renderList();
+    } }
+  ] });
+}
+// Lleva al mapa las mediciones indicadas (carpeta, selección o lista) y las hace visibles.
+function showOnMap(list, label, only, itemId) {
+  if (!list.length) { toast('No hay mediciones para mostrar'); return; }
+  mapItemFilter = itemId || null;
+  let changed = false;
+  if (only === 'all') { folders.forEach((f) => { f.hidden = false; }); settings.hideNone = false; changed = true; }
+  else if (only) { folders.forEach((f) => { f.hidden = f.id !== only; }); settings.hideNone = only !== 'none'; changed = true; }
+  list.forEach((it) => { const f = folderById(it.folder); if (f && f.hidden) { f.hidden = false; changed = true; } else if (!f && settings.hideNone) { settings.hideNone = false; changed = true; } });
+  if (changed) { persistFolders(); persistSettings(); }
+  if (!settings.showSaved) { settings.showSaved = true; persistSettings(); const cb = document.querySelector('[data-set=showSaved]'); if (cb) cb.checked = true; }
+  drawSaved(); go('measure');
+  setTimeout(() => { try { map.fitBounds(L.latLngBounds(list.flatMap((i) => i.pts)), { padding: [40, 40], maxZoom: 18 }); } catch (e) {} toast(only && only !== 'all' ? `Solo «${label}» (${list.length}). Toca «Ver todas» para volver.` : `${label}: ${list.length} medición(es)`, 3200); }, 120);
+}
+function currentScopeList() {
+  if (sel.size) return { list: items.filter((i) => sel.has(i.id)), label: 'Selección' };
+  const f = folderById(folderFilter);
+  const only = f ? f.id : (folderFilter === 'none' ? 'none' : 'all');
+  return { list: items.filter((i) => (only === 'all' ? true : only === 'none' ? !folderById(i.folder) : i.folder === only)), label: f ? f.name : (folderFilter === 'none' ? 'Sin carpeta' : 'Todas'), only };
+}
+function soloGroup(key) {
+  mapItemFilter = null;
+  folders.forEach((f) => { f.hidden = f.id !== key; });
+  settings.hideNone = key !== 'none';
+  persistFolders(); persistSettings(); drawSaved(); renderList();
+  toast('Solo se muestra esta carpeta en el mapa', 2500);
+}
+function showAllGroups() {
+  mapItemFilter = null;
+  folders.forEach((f) => { f.hidden = false; }); settings.hideNone = false;
+  persistFolders(); persistSettings(); drawSaved(); renderList();
+}
+function toggleHidden(key) {
+  mapItemFilter = null;
+  if (key === 'none') settings.hideNone = !settings.hideNone; else { const f = folderById(key); if (!f) return; f.hidden = !f.hidden; persistFolders(); }
+  persistSettings(); drawSaved(); renderList();
+  const off = key === 'none' ? settings.hideNone : !!(folderById(key) || {}).hidden;
+  toast(off ? 'Ocultas en el mapa' : 'Visibles en el mapa', 1800);
+  if (!off && !settings.showSaved) toast('Activa «Mostrar mediciones guardadas» en Ajustes para verlas', 3500);
+}
+/* Filtro del buscador: nivel 1 = carpeta, nivel 2 = una medición de esa carpeta. */
+function filterScopeNow() {
+  const vis = folders.filter((f) => !f.hidden), noneVis = !settings.hideNone;
+  if (vis.length === 0 && noneVis && folders.length) return 'none';
+  if (vis.length === 1 && !noneVis) return vis[0].id;
+  return 'all';
+}
+const inScope = (it, key) => key === 'all' ? true : key === 'none' ? !folderById(it.folder) : it.folder === key;
+function openFilterDialog() {
+  if (!items.length) { toast('Aún no hay mediciones guardadas'); return; }
+  const noneN = items.filter((i) => !folderById(i.folder)).length;
+  const body = document.createElement('div');
+  body.innerHTML = `<label class="field"><span>Filtrar por carpeta</span><select id="flF">
+      <option value="all">Todas las carpetas (${items.length})</option>
+      ${noneN ? `<option value="none">Sin carpeta (${noneN})</option>` : ''}
+      ${sortedFolders().map((f) => `<option value="${f.id}">${esc(f.name)} (${items.filter((i) => i.folder === f.id).length})</option>`).join('')}
+    </select></label>
+    <label class="field"><span>Medición</span><select id="flM"></select></label>
+    <div class="hint" style="font-size:13px;color:var(--mut)">Elige una carpeta y, si quieres, una sola medición dentro de ella.</div>`;
+  const F = $('#flF', body), M = $('#flM', body);
+  const fillM = (keep) => {
+    const key = F.value;
+    if (key === 'all') { M.innerHTML = '<option value="">Todas las mediciones</option>'; M.disabled = true; return; }
+    M.disabled = false;
+    const list = items.filter((i) => inScope(i, key)).sort((a, b) => natural(a.name, b.name));
+    M.innerHTML = `<option value="">Todas las mediciones (${list.length})</option>` + list.map((i) => `<option value="${i.id}">${esc(i.name)}${i.type === 'area' ? ' · ' + fmt(i.area / 1e4, 2) + ' ha' : ''}</option>`).join('');
+    M.value = keep && list.some((i) => i.id === keep) ? keep : '';
+  };
+  const cur = filterScopeNow();
+  F.value = [...F.options].some((o) => o.value === cur) ? cur : 'all';
+  fillM(mapItemFilter);
+  F.addEventListener('change', () => fillM(null));
+  const active = !!(mapItemFilter || cur !== 'all');
+  showSheet({ title: 'Filtrar en el mapa', body, actions: [
+    { text: 'Cancelar', cls: 'ghost' },
+    ...(active ? [{ text: 'Quitar filtro', cls: 'ghost', onClick: () => showAllGroups() }] : []),
+    { text: 'Aplicar', onClick: () => {
+      const key = F.value, id = key === 'all' ? '' : M.value;
+      if (key === 'all') { showAllGroups(); return; }
+      const list = id ? items.filter((i) => i.id === id) : items.filter((i) => inScope(i, key));
+      const lbl = id ? (list[0] || {}).name : key === 'none' ? 'Sin carpeta' : (folderById(key) || {}).name;
+      showOnMap(list, lbl, key, id || null);
+    } }
+  ] });
+}
+$('#btnFilter').addEventListener('click', openFilterDialog);
+
+function groupMenu(key) {
+  const f = folderById(key), real = !!f;
+  const off = real ? !!f.hidden : settings.hideNone;
+  const ids = items.filter((i) => (real ? i.folder === key : !folderById(i.folder))).map((i) => i.id);
+  const body = document.createElement('div'); body.className = 'menu';
+  const opts = [
+    ['open', 'i-folder', 'Abrir'],
+    ['list', 'i-list', 'Lista'],
+    ['map', 'i-map', 'Ver solo esta en el mapa'],
+    real && ['rename', 'i-edit', 'Renombrar'],
+    real && ['color', 'i-palette', 'Cambiar color'],
+    ['eye', off ? 'i-eye' : 'i-eyeoff', off ? 'Mostrar en el mapa' : 'Ocultar del mapa'],
+    ['export', 'i-share', 'Exportar'],
+    real && ['del', 'i-trash', 'Eliminar carpeta', 'red']
+  ].filter(Boolean);
+  body.innerHTML = opts.map(([k, ic, t, c]) => `<button data-k="${k}" class="${c || ''}"><svg><use href="#${ic}"/></svg>${t}</button>`).join('');
+  const sh = showSheet({ title: real ? f.name : 'Sin carpeta', body, actions: [{ text: 'Cerrar', cls: 'ghost' }] });
+  body.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    sh.close();
+    const k = b.dataset.k;
+    if (k === 'open') openGroup(key);
+    else if (k === 'list') openGroup(key, false, true);
+    else if (k === 'map') showOnMap(items.filter((i) => ids.includes(i.id)), real ? f.name : 'Sin carpeta', key);
+    else if (k === 'rename') renameFolderFlow(f);
+    else if (k === 'color') colorFolderFlow(f);
+    else if (k === 'eye') toggleHidden(key);
+    else if (k === 'export') { if (ids.length) openExport(ids); else toast('No hay mediciones para exportar'); }
+    else if (k === 'del') deleteFolderFlow(f);
+  });
+}
+$('#grpScreen').addEventListener('click', (e) => {
+  if (e.target.closest('#btnShowAll')) { showAllGroups(); return; }
+  const r = e.target.closest('.grow'); if (!r) return;
+  const key = r.dataset.g, act = (e.target.closest('[data-act]') || {}).dataset;
+  if (act && act.act === 'eye') toggleHidden(key);
+  else if (act && act.act === 'more') groupMenu(key);
+  else openGroup(key);
+});
+$('#btnBack').addEventListener('click', closeGroup);
+$('#btnHAdd').addEventListener('click', newFolderFlow);
+$('#btnHSearch').addEventListener('click', () => openGroup('all', true));
+$('#btnHExport').addEventListener('click', () => { if (!items.length) { toast('No hay mediciones para exportar'); return; } openExport(items.map((i) => i.id)); });
+$('#btnHMap').addEventListener('click', () => { const { list, label, only } = currentScopeList(); showOnMap(list, label, only); });
+$('#btnHMenu').addEventListener('click', () => { if (folderById(folderFilter)) groupMenu(folderFilter); });
+$('#listBody').addEventListener('click', (e) => { if (e.target.closest('#btnSeeAll')) openGroup('all'); });
+
+function editMenu(it) {
+  const body = document.createElement('div');
+  body.innerHTML = '<p>¿Qué quieres cambiar?</p>';
+  showSheet({
+    title: it.name, body,
+    actions: [
+      { text: 'Cancelar', cls: 'ghost' },
+      { text: 'Nombre, carpeta y notas', cls: 'ghost', onClick: () => { renameDialog(it); } },
+      { text: 'Forma en el mapa', onClick: () => { loadForEdit(it); } }
+    ]
+  });
+}
+function renameDialog(it) {
+  const body = document.createElement('div');
+  body.innerHTML = `<label class="field"><span>Nombre</span><input id="rName" maxlength="80" value="${esc(it.name)}"></label>
+    ${folderFieldHTML('rFolder', it.folder || '')}
+    <label class="field"><span>Notas</span><textarea id="rNotes" rows="3" maxlength="500">${esc(it.notes)}</textarea></label>`;
+  bindFolderField(body, 'rFolder');
+  showSheet({
+    title: 'Nombre, carpeta y notas', body,
+    actions: [{ text: 'Cancelar', cls: 'ghost' }, { text: 'Guardar', onClick: () => {
+      const f = resolveFolderField(body, 'rFolder');
+      if (f === false) return true;
+      it.name = $('#rName', body).value.trim() || it.name; it.notes = $('#rNotes', body).value.trim(); it.folder = f;
+      it.color = itemColor(it); it.updated = Date.now();
+      persistItems(); drawSaved(); renderList();
+    } }]
+  });
+}
+async function loadForEdit(it) {
+  if (state.pts.length >= 2 && !(await confirmDlg('¿Descartar la medición actual?', 'Tienes una medición sin guardar en el mapa. Se reemplazará por la que vas a editar.', 'Descartar', true))) return;
+  state.mode = it.type; state.pts = toObj(it); state.editingId = it.id; state.drawing = true;
+  $('#editText').textContent = `Editando «${it.name}»`; $('#editBanner').hidden = false;
+  go('measure');
+  drawSaved(); refresh();
+  setTimeout(() => map.fitBounds(L.latLngBounds(it.pts), { padding: [60, 60], maxZoom: 19 }), 100);
+}
+
+/* ====================================================================
+ *  Navegación entre pestañas
+ * ==================================================================== */
+function go(tab) {
+  state.tab = tab;
+  $('#viewList').hidden = tab !== 'list';
+  $('#viewSettings').hidden = tab !== 'settings';
+  $$('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+  if (tab === 'list') renderList();
+  if (tab === 'settings') refreshInfo();
+  if (tab === 'measure') setTimeout(() => map.invalidateSize(), 60);
+}
+$$('#nav button').forEach((b) => b.addEventListener('click', () => { if (b.dataset.tab === 'list' && state.tab === 'list' && listOpen) closeGroup(); else go(b.dataset.tab); }));
+
+/* ====================================================================
+ *  Controles de medición
+ * ==================================================================== */
+$$('#seg button').forEach((b) => b.addEventListener('click', async () => {
+  if (state.mode === b.dataset.mode) return;
+  if (state.editingId) { toast('Termina o cancela la edición antes de cambiar el tipo'); return; }
+  state.mode = b.dataset.mode; refresh();
+}));
+$('#rMain').addEventListener('click', () => {
+  if (state.mode === 'area') {
+    const keys = Object.keys(AREA_UNITS); settings.areaUnit = keys[(keys.indexOf(settings.areaUnit) + 1) % keys.length];
+    persistSettings(); $('[data-set=areaUnit]').value = settings.areaUnit;
+  } else { settings.distSystem = settings.distSystem === 'metric' ? 'imperial' : 'metric'; persistSettings(); $('[data-set=distSystem]').value = settings.distSystem; }
+  drawLabels(); updateResult();
+});
+$('#btnUndo').addEventListener('click', undo);
+$('#btnClear').addEventListener('click', async () => {
+  if (state.pts.length >= 3 && !(await confirmDlg('¿Limpiar la medición?', 'Se quitarán todos los puntos del mapa.', 'Limpiar', true))) return;
+  if (tracking) stopTracking();
+  resetEditor(); drawSaved();
+});
+$('#btnSave').addEventListener('click', () => { if (tracking) stopTracking(); saveDialog(); });
+$('#btnAddCross').addEventListener('click', () => addPoint(map.getCenter()));
+$('#fabDraw').addEventListener('click', () => setDrawing(!state.drawing));
+$('#btnCancelEdit').addEventListener('click', () => { resetEditor(); drawSaved(); });
+$('#btnGps').addEventListener('click', () => {
+  setDrawing(true, true);
+  if (lastFix && lastFix.acc <= 30) { addPoint({ lat: lastFix.lat, lng: lastFix.lng }); toast(`Punto agregado (±${Math.round(lastFix.acc)} m)`); return; }
+  pendingAdd = true; centerOnFix = true; syncGPS(); toast('Esperando señal GPS precisa (±30 m o mejor)…', 3500);
+});
+function startTracking() {
+  setDrawing(true, true);
+  tracking = true; $('#btnWalk').classList.add('on'); $('#btnWalk').lastChild.textContent = 'Detener';
+  centerOnFix = true; syncGPS(); lockScreen(); drawLabels();
+  toast('Camina por el borde del lote. Se marcará un punto cada ' + settings.minStep + ' m.', 3800);
+}
+function stopTracking() {
+  tracking = false; $('#btnWalk').classList.remove('on'); $('#btnWalk').lastChild.textContent = 'Caminar';
+  unlockScreen(); syncGPS(); drawLabels();
+}
+$('#btnWalk').addEventListener('click', () => { tracking ? stopTracking() : startTracking(); });
+$('#fabLoc').addEventListener('click', () => {
+  if (gpsFollow) { gpsFollow = false; syncGPS(); return; }
+  gpsFollow = true; centerOnFix = true; syncGPS();
+  if (lastFix) map.setView([lastFix.lat, lastFix.lng], Math.max(map.getZoom(), 18));
+});
+$('#fabLayer').addEventListener('click', layerMenu);
+
+/* Búsqueda: mediciones guardadas (por nombre, nota o carpeta) + lugares/coordenadas */
+const deacc = (x) => String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+function findItems(q) {
+  const toks = deacc(q).split(/\s+/).filter(Boolean); if (!toks.length) return [];
+  const out = [];
+  for (const it of items) {
+    const nm = deacc(it.name), hay = nm + ' ' + deacc(it.notes) + ' ' + deacc(folderById(it.folder) ? folderName(it.folder) : '');
+    if (!toks.every((t) => hay.includes(t))) continue;
+    out.push({ it, sc: nm.startsWith(toks[0]) ? 0 : nm.includes(toks[0]) ? 1 : 2 });
+  }
+  return out.sort((a, b) => a.sc - b.sc || natural(a.it.name, b.it.name)).map((o) => o.it);
+}
+const COORD_RE = /^\s*(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*$/;
+function goToItem(it) {
+  $('#sugg').hidden = true; document.activeElement && document.activeElement.blur();
+  let msg = '';
+  if (!settings.showSaved) { settings.showSaved = true; persistSettings(); const cb = document.querySelector('[data-set=showSaved]'); if (cb) cb.checked = true; msg = 'Se activaron las mediciones guardadas'; }
+  if (mapItemFilter && mapItemFilter !== it.id) { mapItemFilter = null; msg = 'Se quitó el filtro del mapa'; }
+  const f = folderById(it.folder);
+  if (f && f.hidden) { f.hidden = false; persistFolders(); msg = `Se mostró la carpeta «${f.name}»`; }
+  if (!f && settings.hideNone) { settings.hideNone = false; persistSettings(); msg = 'Se mostraron las mediciones sin carpeta'; }
+  drawSaved();
+  if (state.tab !== 'measure') go('measure');
+  setTimeout(() => {
+    map.fitBounds(L.latLngBounds(it.pts), { paddingTopLeft: [50, 90], paddingBottomRight: [50, 150], maxZoom: 19 });
+    if (state.drawing || state.pts.length) toast(it.name, 2200); else { pickItem(it.id); if (msg) toast(msg, 2400); }
+  }, 60);
+}
+async function placeSearch(q) {
+  const m = q.match(COORD_RE);
+  if (m) { const la = +m[1], lo = +m[2]; if (Math.abs(la) <= 90 && Math.abs(lo) <= 180) { map.setView([la, lo], 18); document.activeElement.blur(); return; } }
+  if (!navigator.onLine) { toast('Sin conexión: solo puedes buscar por coordenadas (lat, lng) o por mediciones guardadas'); return; }
+  try {
+    const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(q), { headers: { 'Accept': 'application/json' } });
+    const j = await r.json();
+    if (!j.length) { toast('No se encontró ese lugar'); return; }
+    const bb = j[0].boundingbox;
+    if (bb) map.fitBounds([[+bb[0], +bb[2]], [+bb[1], +bb[3]]], { maxZoom: 17 }); else map.setView([+j[0].lat, +j[0].lon], 16);
+    document.activeElement.blur();
+  } catch (err) { toast('No se pudo buscar (revisa tu conexión)'); }
+}
+const SUGG_MAX = 25;
+function renderSugg() {
+  const box = $('#sugg'), q = $('#q').value.trim();
+  if (!q || document.activeElement !== $('#q')) { box.hidden = true; return; }
+  const found = findItems(q), isCoord = COORD_RE.test(q);
+  let h = '';
+  if (found.length) {
+    h += `<div class="shead">Mis mediciones (${found.length})</div>`;
+    h += found.slice(0, SUGG_MAX).map((it) => {
+      const val = it.type === 'area' ? fmtArea(it.area || 0, settings.areaUnit) : fmtDist(it.length || 0, settings.distSystem);
+      return `<div class="srow" data-id="${it.id}"><i class="dot" style="background:${itemColor(it)}"></i><div class="st"><b>${esc(it.name || 'Sin nombre')}</b><small>${val} · ${esc(folderById(it.folder) ? folderName(it.folder) : 'Sin carpeta')}</small></div></div>`;
+    }).join('');
+    if (found.length > SUGG_MAX) h += `<div class="shead">Y ${found.length - SUGG_MAX} más… escribe más letras para afinar</div>`;
+  }
+  h += `<div class="srow" data-place="1"><svg class="ic"><use href="#i-search"/></svg><div class="st"><b>${isCoord ? 'Ir a estas coordenadas' : 'Buscar lugar'}</b><small>${esc(q)}</small></div></div>`;
+  box.innerHTML = h; box.hidden = false;
+}
+$('#q').addEventListener('input', renderSugg);
+$('#q').addEventListener('focus', renderSugg);
+$('#q').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('#q')) $('#sugg').hidden = true; }, 150));
+$('#q').addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('#sugg').hidden = true; $('#q').blur(); } });
+$('#sugg').addEventListener('pointerdown', (e) => e.preventDefault()); // no quita el foco del buscador al tocar
+$('#sugg').addEventListener('click', (e) => {
+  const r = e.target.closest('.srow'); if (!r) return;
+  if (r.dataset.place) { $('#sugg').hidden = true; placeSearch($('#q').value.trim()); return; }
+  const it = items.find((i) => i.id === r.dataset.id); if (it) goToItem(it);
+});
+$('#searchForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const q = $('#q').value.trim(); if (!q) return;
+  if (COORD_RE.test(q)) { $('#sugg').hidden = true; placeSearch(q); return; }
+  const found = findItems(q);
+  if (found.length === 1) { goToItem(found[0]); return; }
+  if (found.length > 1) { renderSugg(); return; } // varias coincidencias: elige una de la lista (o toca «Buscar lugar»)
+  $('#sugg').hidden = true; placeSearch(q);
+});
+
+/* ====================================================================
+ *  Ajustes
+ * ==================================================================== */
+$$('[data-set]').forEach((inp) => {
+  const k = inp.dataset.set;
+  if (inp.type === 'checkbox') inp.checked = !!settings[k]; else inp.value = String(settings[k]);
+  inp.addEventListener('change', () => {
+    settings[k] = inp.type === 'checkbox' ? inp.checked : (/^\d+(\.\d+)?$/.test(inp.value) ? Number(inp.value) : inp.value);
+    persistSettings();
+    if (k === 'input') applyInputMode();
+    if (k === 'satZoom') applySatZoom();
+    if (k === 'showSaved') drawSaved();
+    if (k === 'showNames') drawNames();
+    if (k === 'rotateMap') applyRotateSetting();
+    if (k === 'showQuote') { refreshQuote(); if (!listOpen) renderGroups(); }
+    if (k === 'showLabels' || k === 'distSystem') drawLabels();
+    updateResult();
+  });
+});
+
+async function tileCount() { try { const c = await caches.open(TILE_CACHE); return (await c.keys()).length; } catch (e) { return 0; } }
+async function refreshInfo() {
+  const n = await tileCount();
+  let est = '';
+  try { if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); est = ` · Uso total: ${fmt((e.usage || 0) / 1048576, 1)} MB`; } } catch (e) {}
+  $('#tileInfo').textContent = `Mapas guardados en el dispositivo: ${n}${est}. Los que ves con internet se guardan solos; acerca el mapa a tu lote (zoom 15 o más) y descarga la zona antes de ir al campo.`;
+  $('#storageInfo').textContent = `${items.length} medición(es) guardada(s). Haz un respaldo de vez en cuando: si borras los datos del navegador o desinstalas la app, se pierden.`;
+}
+$('#btnClearTiles').addEventListener('click', async () => {
+  if (await confirmDlg('¿Borrar mapas descargados?', 'Tendrás que volver a verlos con internet para usarlos sin conexión.', 'Borrar', true)) { try { await caches.delete(TILE_CACHE); } catch (e) {} refreshInfo(); toast('Mapas borrados'); }
+});
+$('#btnBackup').addEventListener('click', async () => {
+  if (!items.length) { toast('Aún no hay mediciones'); return; }
+  const blob = new Blob([toBackup(items, true)], { type: 'application/json' });
+  await deliver(blob, `respaldo_agromap_${stamp()}.json`, 'application/json', 'download');
+});
+$('#btnImport').addEventListener('click', () => $('#fileIn').click());
+$('#fileIn').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) importFile(f); e.target.value = ''; });
+/* Mediciones repetidas: mismo tipo + mismo nombre + mismos puntos. */
+function dupKey(it) {
+  const nm = String(it.name || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const pts = (it.pts || []).map((p) => p[0].toFixed(6) + ',' + p[1].toFixed(6));
+  return it.type + '|' + nm + '|' + (it.type === 'dist' ? pts.join(';') : Array.from(new Set(pts)).sort().join(';'));
+}
+function findDuplicates() {
+  const hasF = (it) => !!folderById(it.folder);
+  const inFolder = new Set(items.filter(hasF).map(dupKey));
+  const drop = new Map(); // id -> motivo
+  items.forEach((it) => { if (!hasF(it) && inFolder.has(dupKey(it))) drop.set(it.id, 'a'); });
+  const seen = new Map();
+  [...items].sort((x, y) => (x.created || 0) - (y.created || 0)).forEach((it) => {
+    if (drop.has(it.id)) return;
+    const k = (hasF(it) ? it.folder : 'none') + '|' + dupKey(it);
+    if (seen.has(k)) drop.set(it.id, 'b'); else seen.set(k, it.id);
+  });
+  return drop;
+}
+$('#btnDedup').addEventListener('click', () => {
+  const drop = findDuplicates();
+  if (!drop.size) { toast('No hay mediciones repetidas 👌', 3000); return; }
+  const a = [...drop.values()].filter((v) => v === 'a').length, b = drop.size - a;
+  const names = items.filter((i) => drop.has(i.id)).slice(0, 5).map((i) => esc(i.name || 'Sin nombre'));
+  const body = document.createElement('div');
+  body.innerHTML = `<p>Se encontraron <b>${drop.size}</b> medición(es) repetidas (mismo nombre y mismos puntos):</p>
+    <ul style="margin:6px 0 8px 18px;padding:0">
+      ${a ? `<li>${a} en «Sin carpeta» que ya están en una carpeta</li>` : ''}
+      ${b ? `<li>${b} copia(s) exactas dentro de la misma carpeta</li>` : ''}</ul>
+    <p style="font-size:13px;color:var(--mut)">Ejemplos: ${names.join(', ')}${drop.size > 5 ? '…' : ''}<br>Siempre se conserva la que está en una carpeta (o la más antigua).</p>`;
+  showSheet({ title: 'Quitar repetidas', body, actions: [
+    { text: 'Cancelar', cls: 'ghost' },
+    { text: `Quitar ${drop.size}`, cls: 'danger', onClick: () => {
+      const removed = items.filter((i) => drop.has(i.id));
+      trashItems(removed);
+      items = items.filter((i) => !drop.has(i.id)); sel.clear();
+      persistItems(); drawSaved(); renderList(); refreshInfo();
+      showSheet({ title: 'Listo', body: `<p>Se quitaron ${removed.length} medición(es) repetidas. Quedan ${items.length}.</p>`, actions: [
+        { text: 'Deshacer', cls: 'ghost', onClick: () => { restoreFromTrash(removed.map((r) => r.id)); drawSaved(); renderList(); refreshInfo(); toast('Se restauraron las mediciones', 2600); } },
+        { text: 'Aceptar' }
+      ] });
+    } }
+  ] });
+});
+/* Pantalla de la papelera */
+const daysLeft = (t) => Math.max(0, Math.ceil(((t._del || 0) + TRASH_DAYS * 864e5 - Date.now()) / 864e5));
+function renderTrash() {
+  const body = $('#trashBody'), list = trash.slice().sort((a, b) => b._del - a._del);
+  $('#trashSub').textContent = list.length ? `${list.length} medición(es) · se borran del todo a los ${TRASH_DAYS} días` : `Se conserva ${TRASH_DAYS} días`;
+  $('#trashTools').hidden = !list.length;
+  if (!list.length) { body.innerHTML = '<div id="trashEmpty"><div style="font-size:42px">🗑️</div><p><b>La papelera está vacía</b></p><p>Cuando elimines una medición, la encontrarás aquí durante 30 días para restaurarla.</p></div>'; return; }
+  body.innerHTML = list.map((t) => {
+    const isA = t.type === 'area', val = isA ? fmtArea(t.area || 0, settings.areaUnit) : fmtDist(t.length || 0, settings.distSystem);
+    return `<div class="trw" data-id="${t.id}"><b>${esc(t.name || 'Sin nombre')}</b>
+      <small>${val} · ${esc(t._fname || 'Sin carpeta')}</small>
+      <small>Eliminada ${fmtDate(t._del)} · se borra en ${daysLeft(t)} día(s)</small>
+      <div class="ra"><button data-a="restore">Restaurar</button><button class="x" data-a="purge" aria-label="Borrar definitivamente">🗑</button></div></div>`;
+  }).join('');
+}
+function openTrash() { renderTrash(); $('#trashScreen').hidden = false; $('#trashBody').scrollTop = 0; }
+$('#btnTrash').addEventListener('click', openTrash);
+$('#trashBack').addEventListener('click', () => { $('#trashScreen').hidden = true; refreshInfo(); });
+$('#trashBody').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-a]'); if (!b) return;
+  const row = b.closest('.trw'), id = row.dataset.id, t = trash.find((x) => x.id === id); if (!t) return;
+  if (b.dataset.a === 'restore') {
+    if (restoreFromTrash([id])) { drawSaved(); renderList(); renderTrash(); toast(`«${t.name}» restaurada`, 2600); }
+  } else if (await confirmDlg('¿Borrar definitivamente?', `«${t.name}» se eliminará para siempre. No se podrá recuperar.`, 'Borrar', true)) {
+    trash = trash.filter((x) => x.id !== id); persistTrash(); updateTrashLabel(); renderTrash();
+  }
+});
+$('#trashRestoreAll').addEventListener('click', () => {
+  const n = restoreFromTrash(trash.map((t) => t.id)); drawSaved(); renderList(); renderTrash(); toast(`${n} medición(es) restauradas`, 2800);
+});
+$('#trashEmptyBtn').addEventListener('click', async () => {
+  if (!trash.length) return;
+  if (await confirmDlg('¿Vaciar la papelera?', `Se eliminarán para siempre ${trash.length} medición(es). No se podrán recuperar.`, 'Vaciar', true)) { trash = []; persistTrash(); updateTrashLabel(); renderTrash(); }
+});
+updateTrashLabel();
+$('#btnWipe').addEventListener('click', async () => {
+  if (!items.length) return;
+  if (await confirmDlg('¿Borrar TODAS las mediciones?', `Se enviarán ${items.length} medición(es) a la papelera. Podrás restaurarlas desde Ajustes durante ${TRASH_DAYS} días.`, 'Borrar todo', true)) {
+    trashItems(items.slice()); items = []; sel.clear(); persistItems(); drawSaved(); refreshInfo(); toast('Enviadas a la papelera', 3200);
+  }
+});
+
+/* Descarga de teselas para uso sin internet */
+const TILE_CAP = 600;
+function tileXY(lat, lng, z) {
+  const n = 2 ** z, lr = lat * D2R;
+  return [Math.floor((lng + 180) / 360 * n), Math.floor((1 - Math.log(Math.tan(lr) + 1 / Math.cos(lr)) / Math.PI) / 2 * n)];
+}
+$('#btnDlArea').addEventListener('click', async () => {
+  if (!navigator.onLine) { toast('Necesitas internet para descargar mapas'); return; }
+  go('measure');
+  await new Promise((r) => setTimeout(r, 120));
+  const b = map.getBounds(), z0 = Math.floor(map.getZoom());
+  if (z0 < 15) { toast('Acerca el mapa a tu lote (zoom 15 o más) y vuelve a intentarlo', 4200); return; }
+  const parts = MAP_MODES[settings.layer].parts;
+  const plan = []; let total = 0;
+  for (let z = Math.min(z0, 19); z <= 19; z++) {
+    const [x1, y1] = tileXY(b.getNorth(), b.getWest(), z), [x2, y2] = tileXY(b.getSouth(), b.getEast(), z);
+    const cnt = (x2 - x1 + 1) * (y2 - y1 + 1) * parts.length;
+    if (total + cnt > TILE_CAP) break;
+    total += cnt; plan.push({ z, x1, y1, x2, y2 });
+  }
+  if (!plan.length) { toast('La zona visible es demasiado grande. Acerca más el mapa.', 4200); return; }
+  const maxZ = plan[plan.length - 1].z;
+  const ok = await confirmDlg('Descargar zona visible', `Se guardarán ~${total} mapas (${MAP_MODES[settings.layer].label.toLowerCase()}, zoom ${plan[0].z} a ${maxZ}) para usarlos sin internet.`, 'Descargar');
+  if (!ok) return;
+  const body = document.createElement('div');
+  body.innerHTML = '<p id="dlTxt">Descargando…</p><div class="progress"><i id="dlBar"></i></div>';
+  let cancel = false;
+  const dlg = showSheet({ title: 'Descargando mapas', body, dismiss: false, actions: [{ text: 'Cancelar', cls: 'ghost', onClick: () => { cancel = true; } }] });
+  const urls = new Set();
+  parts.forEach((name) => {
+    const d = TILE_DEFS[name];
+    plan.forEach(({ z, x1, y1, x2, y2 }) => {
+      const zz = Math.min(z, name === 'imagery' ? (Number(settings.satZoom) || 17) : d.maxN), sh = z - zz; // por encima del zoom nativo se usa la tesela del nivel máximo
+      for (let x = x1; x <= x2; x++) for (let y = y1; y <= y2; y++) urls.add(d.url.replace('{z}', zz).replace('{x}', x >> sh).replace('{y}', y >> sh));
+    });
+  });
+  const list = Array.from(urls);
+  const cache = await caches.open(TILE_CACHE);
+  let done = 0, fail = 0, idx = 0;
+  const worker = async () => {
+    while (!cancel && idx < list.length) {
+      const u = list[idx++];
+      try {
+        if (!(await cache.match(u))) { const r = await fetch(u, { mode: 'cors' }); if (r.ok) await cache.put(u, r); else fail++; }
+      } catch (e) { fail++; }
+      done++;
+      const t = $('#dlTxt', body), bar = $('#dlBar', body); if (t) { t.textContent = `${done} de ${list.length}`; bar.style.width = (done / list.length * 100) + '%'; }
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  dlg.close();
+  toast(cancel ? 'Descarga cancelada' : (fail ? `Listo, con ${fail} mapa(s) que no se pudieron descargar` : 'Zona guardada para usar sin internet'), 4200);
+  refreshInfo();
+});
+
+/* Instalación (como RegCampo: se ofrece desde el navegador) */
+let deferredPrompt = null;
+const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const dismissedRecently = () => { const t = LS.get('mp.installDismissed', 0); return Date.now() - t < 7 * 864e5; };
+function showInstallBar(kind) {
+  if (isStandalone() || dismissedRecently()) return;
+  $('#installBar').hidden = false;
+  if (kind === 'ios') { $('#installMsg').textContent = 'Toca Compartir y luego «Añadir a pantalla de inicio».'; $('#installGo').hidden = true; }
+  else { $('#installMsg').textContent = 'Úsala como una app más, también sin internet.'; $('#installGo').hidden = false; }
+}
+async function doInstall() {
+  if (!deferredPrompt) { toast('Abre el menú ⋮ del navegador y elige «Instalar app»', 4500); return; }
+  deferredPrompt.prompt();
+  try { await deferredPrompt.userChoice; } catch (e) {}
+  deferredPrompt = null; $('#btnInstall').hidden = true; $('#installBar').hidden = true;
+}
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; $('#btnInstall').hidden = false; showInstallBar('android'); });
+window.addEventListener('appinstalled', () => { deferredPrompt = null; $('#btnInstall').hidden = true; $('#installBar').hidden = true; toast('App instalada'); });
+$('#btnInstall').addEventListener('click', doInstall);
+$('#installGo').addEventListener('click', doInstall);
+$('#installX').addEventListener('click', () => { $('#installBar').hidden = true; LS.set('mp.installDismissed', Date.now()); });
+if (isStandalone()) $('#installHint').textContent = 'La app ya está instalada en este dispositivo.';
+else if (isIOS) setTimeout(() => showInstallBar('ios'), 1500);
+
+/* Estado de red */
+function netState() { $('#netPill').hidden = navigator.onLine; }
+window.addEventListener('online', netState); window.addEventListener('offline', netState);
+
+/* ====================================================================
+ *  Inicio
+ * ==================================================================== */
+setBase(settings.layer);
+applyInputMode();
+refreshQuote();
+drawSaved();
+netState();
+const draft = LS.get('mp.draft', null);
+if (draft && Array.isArray(draft.pts) && draft.pts.length) {
+  state.mode = draft.mode === 'dist' ? 'dist' : 'area';
+  state.pts = draft.pts.filter((p) => p && isFinite(p.lat) && isFinite(p.lng));
+  state.editingId = items.some((i) => i.id === draft.editingId) ? draft.editingId : null;
+  if (state.editingId) { $('#editText').textContent = `Editando «${items.find((i) => i.id === state.editingId).name}»`; $('#editBanner').hidden = false; }
+  if (!savedView && state.pts.length) map.fitBounds(L.latLngBounds(state.pts.map((p) => [p.lat, p.lng])), { padding: [50, 50] });
+}
+refresh();
+if (!savedView && navigator.permissions && navigator.permissions.query) {
+  navigator.permissions.query({ name: 'geolocation' }).then((r) => { if (r.state === 'granted' && !state.pts.length) { gpsFollow = true; centerOnFix = true; syncGPS(); } }).catch(() => {});
+}
+
+if ('serviceWorker' in navigator) {
+  let hadCtrl = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtrl) toast('App actualizada. Ciérrala y ábrela de nuevo para ver los cambios.', 5000); hadCtrl = true; });
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+</script>
+</body>
+</html>
