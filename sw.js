@@ -4,7 +4,7 @@
  * Para publicar una versión nueva basta subir cambios; si cambias los archivos
  * del shell, sube también VERSION para limpiar la caché anterior.
  */
-const VERSION = 'v1.20.0';
+const VERSION = 'v1.20.1';
 const SHELL_CACHE = 'mp-shell-' + VERSION;
 const TILE_CACHE = 'mp-tiles-v1';
 const MAX_TILES = 4000;

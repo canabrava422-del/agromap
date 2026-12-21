@@ -264,14 +264,10 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke
 /* marcadores */
 .vtx-wrap{background:transparent;border:0}
 .vtx{width:16px;height:16px;margin:7px;border-radius:50%;background:#fff;border:3px solid #ff9800;box-shadow:0 0 0 1.5px rgba(0,0,0,.55)}
-.mid-wrap{background:transparent;border:0}
-.mid{width:14px;height:14px;margin:8px;border-radius:50%;background:rgba(255,255,255,.92);border:2px solid #ff9800;box-shadow:0 0 0 1px rgba(0,0,0,.4);position:relative}
-.mid::before,.mid::after{content:"";position:absolute;background:#ff9800;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:1px}
-.mid::before{width:8px;height:2px}.mid::after{width:2px;height:8px}
 .vtx.first{border-color:#16a34a}
 .vtx.last{background:#ff9800;border-color:#fff}
 .seglabel{background:transparent;border:0;pointer-events:none}
-.seglabel span{display:inline-block;transform:translate(-50%,calc(-100% - 9px));background:rgba(255,255,255,.92);color:#0f172a;font-size:10.5px;font-weight:700;padding:1px 5px;border-radius:6px;white-space:nowrap;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+.seglabel span{display:inline-block;transform:translate(-50%,-50%);background:rgba(255,255,255,.92);color:#0f172a;font-size:10.5px;font-weight:700;padding:1px 5px;border-radius:6px;white-space:nowrap;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
 .slabel{background:transparent;border:0;pointer-events:none}
 .slabel span{display:inline-block;transform:translate(-50%,-50%);color:#fff;font-size:11px;font-weight:800;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;white-space:nowrap;max-width:160px;overflow:hidden;text-overflow:ellipsis}
 .you{width:18px;height:18px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 2px rgba(37,99,235,.35),0 1px 5px rgba(0,0,0,.5)}
@@ -568,7 +564,7 @@ body.measuring #panel{padding-top:6px}
           <small id="installHint">Para usarla como app: en Android abre el menú ⋮ del navegador → «Instalar app». En iPhone: botón Compartir → «Añadir a pantalla de inicio».</small>
         </div>
       </div>
-      <p class="about">Agromap · v1.20<br>Área calculada sobre el elipsoide WGS84. La precisión depende del GPS (normalmente ±3 a ±10 m en cada punto).</p>
+      <p class="about">Agromap · v1.20.1<br>Área calculada sobre el elipsoide WGS84. La precisión depende del GPS (normalmente ±3 a ±10 m en cada punto).</p>
     </div>
   </section>
 
@@ -938,7 +934,6 @@ const savedGroup = L.layerGroup().addTo(map);
 const selGroup = L.layerGroup().addTo(map); // medición seleccionada (siempre encima)
 const nameGroup = L.layerGroup().addTo(map); // nombres de los lotes guardados
 const labelGroup = L.layerGroup().addTo(map);
-const midGroup = L.layerGroup().addTo(map);
 const vertGroup = L.layerGroup().addTo(map);
 let shape = null;
 
@@ -989,7 +984,7 @@ function drawVertices() {
     m.on('drag', (e) => {
       const ll = e.target.getLatLng();
       Object.assign(state.pts[i], { lat: ll.lat, lng: ll.lng }); // se modifica el mismo punto (así "Deshacer" lo sigue reconociendo)
-      drawShape(); updateResult(); drawMids();
+      drawShape(); updateResult();
     });
     m.on('dragend', saveDraftSoon);
     m.on('click', () => {
@@ -1002,28 +997,8 @@ function drawVertices() {
     });
     vertGroup.addLayer(m);
   });
-  drawMids();
 }
 
-/* Puntos "+" en el centro de cada lado: tócalos para agregar un punto en ese lado (en medio de los dos vecinos) */
-function drawMids() {
-  midGroup.clearLayers();
-  const n = state.pts.length;
-  if (!state.drawing || tracking || n < 2 || n > 150) return;
-  const segs = state.mode === 'area' && n >= 3 ? n : n - 1;
-  for (let i = 0; i < segs; i++) {
-    const a = state.pts[i], b = state.pts[(i + 1) % n];
-    if (map.latLngToLayerPoint([a.lat, a.lng]).distanceTo(map.latLngToLayerPoint([b.lat, b.lng])) < 46) continue; // lado muy corto en pantalla: no estorbar
-    const mid = { lat: (a.lat + b.lat) / 2, lng: (a.lng + b.lng) / 2 };
-    const m = L.marker([mid.lat, mid.lng], {
-      interactive: true, keyboard: false, zIndexOffset: 300,
-      icon: L.divIcon({ className: 'mid-wrap', html: '<div class="mid"></div>', iconSize: [30, 30], iconAnchor: [15, 15] })
-    });
-    m.on('click', () => insertPoint(i + 1, mid));
-    midGroup.addLayer(m);
-  }
-}
-map.on('zoomend', drawMids);
 
 function updateGrpBanner() {
   const b = $('#grpBanner');
