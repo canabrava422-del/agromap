@@ -526,8 +526,19 @@ body.measuring #panel{padding-top:6px}
 
   <!-- Ajustes -->
   <section id="viewSettings" class="view" hidden>
-    <div class="vhead"><h2>Ajustes</h2><div class="sub">Todo se guarda solo en este dispositivo</div></div>
+    <div class="vhead"><h2>Ajustes</h2><div class="sub">Se guarda en este dispositivo y en la nube</div></div>
     <div class="vbody">
+      <div class="sec">Mi cuenta y nube</div>
+      <div class="group">
+        <div class="row col">
+          <small id="cloudStatus"></small>
+          <button class="btn" id="btnCloudLogin">Iniciar sesión</button>
+          <button class="btn ghost" id="btnCloudSync" hidden>Sincronizar ahora</button>
+          <button class="btn ghost" id="btnCloudName" hidden>Cambiar mi nombre</button>
+        </div>
+        <label class="row sw" id="rowOnlyMine" hidden><span>Mostrar solo mis mediciones</span><input type="checkbox" data-set="onlyMine"></label>
+      </div>
+
       <div class="sec">Medición</div>
       <div class="group">
         <label class="row"><span>Unidad de área</span>
@@ -558,17 +569,6 @@ body.measuring #panel{padding-top:6px}
         </div>
       </div>
 
-      <div class="sec">Nube</div>
-      <div class="group">
-        <div class="row col">
-          <small id="cloudStatus"></small>
-          <button class="btn" id="btnCloudLogin">Iniciar sesión</button>
-          <button class="btn ghost" id="btnCloudSync" hidden>Sincronizar ahora</button>
-          <button class="btn ghost" id="btnCloudName" hidden>Cambiar mi nombre</button>
-        </div>
-        <label class="row sw" id="rowOnlyMine" hidden><span>Mostrar solo mis mediciones</span><input type="checkbox" data-set="onlyMine"></label>
-      </div>
-
       <div class="sec">Datos</div>
       <div class="group">
         <div class="row col">
@@ -588,7 +588,7 @@ body.measuring #panel{padding-top:6px}
           <small id="installHint">Para usarla como app: en Android abre el menú ⋮ del navegador → «Instalar app». En iPhone: botón Compartir → «Añadir a pantalla de inicio».</small>
         </div>
       </div>
-      <p class="about">Agromap · v1.22<br>Área calculada sobre el elipsoide WGS84. La precisión depende del GPS (normalmente ±3 a ±10 m en cada punto).</p>
+      <p class="about">Agromap · v1.22.1<br>Área calculada sobre el elipsoide WGS84. La precisión depende del GPS (normalmente ±3 a ±10 m en cada punto).</p>
     </div>
   </section>
 
