@@ -210,6 +210,16 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .dot{width:12px;height:12px;border-radius:50%;flex:none;display:inline-block}
 .cmain{font-size:22px;font-weight:800;color:var(--g9);margin-top:2px}
 .csub{font-size:12px;color:var(--mut);margin-top:2px}
+#loginGate{position:fixed;inset:0;z-index:99999;background:linear-gradient(160deg,#14532d,#16a34a);display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto}
+#loginGate[hidden]{display:none}
+#loginGate .lgbox{width:100%;max-width:360px;background:#fff;border-radius:18px;padding:24px 20px;box-shadow:0 12px 40px rgba(0,0,0,.3);text-align:center}
+#loginGate img{border-radius:20px}
+#loginGate h1{margin:8px 0 2px;font-size:26px;color:var(--g9)}
+#loginGate p{margin:0 0 6px;color:var(--mut)}
+#loginGate .field{text-align:left}
+#loginGate #lgErr{color:var(--red);font-size:13px;min-height:18px;font-weight:600}
+#loginGate .btn{width:100%;margin-top:4px}
+#loginGate small{display:block;margin-top:12px;color:var(--mut);font-size:12px}
 .cauthor{font-size:12px;color:var(--mut);margin-top:2px;font-weight:600}
 .tauthor{color:var(--mut);font-weight:600}
 #infoFolder:disabled{opacity:.7}
@@ -578,10 +588,22 @@ body.measuring #panel{padding-top:6px}
           <small id="installHint">Para usarla como app: en Android abre el menú ⋮ del navegador → «Instalar app». En iPhone: botón Compartir → «Añadir a pantalla de inicio».</small>
         </div>
       </div>
-      <p class="about">Agromap · v1.21<br>Área calculada sobre el elipsoide WGS84. La precisión depende del GPS (normalmente ±3 a ±10 m en cada punto).</p>
+      <p class="about">Agromap · v1.22<br>Área calculada sobre el elipsoide WGS84. La precisión depende del GPS (normalmente ±3 a ±10 m en cada punto).</p>
     </div>
   </section>
 
+  <div id="loginGate" hidden>
+    <div class="lgbox">
+      <img src="icons/icon-192.png" alt="" width="84" height="84">
+      <h1>Agromap</h1>
+      <p>Inicia sesión para continuar</p>
+      <label class="field"><span>Usuario</span><input id="lgU" autocapitalize="none" autocomplete="username" spellcheck="false"></label>
+      <label class="field"><span>Contraseña</span><input id="lgP" type="password" autocomplete="current-password"></label>
+      <p id="lgErr"></p>
+      <button class="btn" id="lgGo">Entrar</button>
+      <small>La sesión se mantiene en este dispositivo: solo tendrás que entrar una vez.</small>
+    </div>
+  </div>
   <div id="sheetRoot"></div>
   <div id="toast"></div>
   <input type="file" id="fileIn" accept=".json,.geojson,.kml,.kmz,application/json,application/geo+json,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz,text/xml" hidden>
@@ -843,7 +865,7 @@ async function sb(path, { method = 'GET', body, headers = {}, token = true } = {
   return t ? JSON.parse(t) : null;
 }
 function setSession(d) {
-  cloud.session = { access_token: d.access_token, refresh_token: d.refresh_token, expires_at: Math.floor(Date.now() / 1000) + (d.expires_in || 3600), user: { id: d.user.id, email: d.user.email } };
+  cloud.session = { access_token: d.access_token, refresh_token: d.refresh_token, expires_at: Math.floor(Date.now() / 1000) + (d.expires_in || 3600), user: { id: d.user.id, email: d.user.email, nombre: (d.user.user_metadata && d.user.user_metadata.nombre) || (cloud.session && cloud.session.user && cloud.session.user.id === d.user.id ? cloud.session.user.nombre : '') || '' } };
   LS.set('mp.session', cloud.session);
 }
 async function ensureToken() {
@@ -889,6 +911,7 @@ async function saveMyName(nombre) {
 async function ensureProfile() {
   await loadProfiles();
   const uid = myUid();
+  if (!cloud.profiles[uid] && cloud.session.user.nombre) { await saveMyName(cloud.session.user.nombre); }
   if (!cloud.profiles[uid]) {
     const em = ((cloud.session && cloud.session.user.email) || '').split('@')[0] || '';
     const nombre = await askName(em ? em.charAt(0).toUpperCase() + em.slice(1) : '');
@@ -1008,11 +1031,12 @@ function cloudDirty() {
 }
 cloud.last = LS.get('mp.lastSync', 0) || 0;
 function updateCloudUI() {
+  applyGate();
   const st = document.getElementById('cloudStatus'); if (!st) return;
   const login = $('#btnCloudLogin'), syncB = $('#btnCloudSync'), nameB = $('#btnCloudName'), only = $('#rowOnlyMine');
   if (!cloudConfigured()) { st.textContent = 'La nube aún no está configurada en esta app.'; login.hidden = true; syncB.hidden = true; nameB.hidden = true; only.hidden = true; return; }
   const on = !!cloud.session;
-  login.hidden = false; login.textContent = on ? 'Cerrar sesión' : 'Iniciar sesión'; login.className = on ? 'btn ghost' : 'btn';
+  login.hidden = !on; login.textContent = 'Cerrar sesión'; login.className = 'btn ghost';
   syncB.hidden = !on; nameB.hidden = !on; only.hidden = !on;
   if (!on) { st.textContent = 'Inicia sesión para guardar tus mediciones en la nube y ver las de tu equipo.'; return; }
   const nm = cloud.profiles[myUid()] || cloud.session.user.email;
@@ -1024,32 +1048,44 @@ function updateCloudUI() {
   else s += cloud.last ? `Todo sincronizado · ${fmtDate(cloud.last)}` : 'Sin sincronizar aún.';
   st.textContent = s;
 }
-function loginSheet() {
-  const body = document.createElement('div');
-  body.innerHTML = `<p>Entra con el usuario y la contraseña que te dieron. Al entrar, las mediciones guardadas en este dispositivo se subirán a la nube y las verá todo el equipo.</p>
-    <label class="field"><span>Usuario o correo</span><input id="lgU" autocapitalize="none" autocomplete="username" spellcheck="false"></label>
-    <label class="field"><span>Contraseña</span><input id="lgP" type="password" autocomplete="current-password"></label>
-    <p id="lgErr" style="color:var(--red);font-size:13px;min-height:18px;margin:0"></p>`;
-  showSheet({ title: 'Iniciar sesión', body, actions: [
-    { text: 'Cancelar', cls: 'ghost' },
-    { text: 'Entrar', onClick: async () => {
-      const u = $('#lgU', body).value, p = $('#lgP', body).value, err = $('#lgErr', body);
-      if (!u.trim() || !p) { err.textContent = 'Escribe usuario y contraseña'; return true; }
-      err.textContent = 'Entrando…';
-      try { await cloudLogin(u, p); }
-      catch (e) { err.textContent = (e.status === 400 || e.status === 401) ? 'Usuario o contraseña incorrectos' : (!navigator.onLine || /Failed to fetch|NetworkError|Load failed/i.test(String(e.message))) ? 'Sin internet. Intenta de nuevo con señal.' : 'No se pudo entrar: ' + String(e.message).slice(0, 100); return true; }
-      updateCloudUI(); toast('Sesión iniciada. Sincronizando…', 2600);
-      if (listOpen) renderList(); else renderGroups();
-      cloudSync();
-    } }
-  ] });
-  setTimeout(() => { const i = $('#lgU', body); if (i) i.focus(); }, 80);
+/* Pantalla de entrada obligatoria: sin sesión no se puede usar la app. La sesión se guarda y se renueva sola. */
+const gateNeeded = () => cloudConfigured() && !cloud.session;
+function applyGate() {
+  const g = document.getElementById('loginGate'); if (!g) return;
+  const was = !g.hidden; g.hidden = !gateNeeded();
+  if (was && g.hidden) { const p = $('#lgP'); if (p) p.value = ''; }
+  if (!g.hidden && !was) setTimeout(() => { const i = $('#lgU'); if (i) i.focus(); }, 80);
 }
+const saludoHora = () => { const h = new Date().getHours(); return h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches'; };
+const myFirstName = () => { const n = (cloud.profiles[myUid()] || (cloud.session && cloud.session.user && cloud.session.user.nombre) || '').trim(); return n.split(/\s+/)[0] || ''; };
+function welcomeSheet() {
+  const n = myFirstName();
+  const body = document.createElement('div');
+  body.innerHTML = `<p style="font-size:34px;margin:4px 0;text-align:center">👋🌱</p><p style="text-align:center;font-size:16px;margin:6px 0"><b>${esc(saludoHora())}${n ? ', ' + esc(n) : ''}.</b><br>Ya puedes medir lotes. Tus mediciones se guardan en la nube y las ve todo el equipo.</p>`;
+  showSheet({ title: '¡Bienvenido a Agromap!', body, actions: [{ text: 'Empezar' }] });
+}
+async function doGateLogin() {
+  const u = $('#lgU').value, pw = $('#lgP').value, err = $('#lgErr'), btn = $('#lgGo');
+  if (!u.trim() || !pw) { err.textContent = 'Escribe tu usuario y tu contraseña'; return; }
+  err.textContent = ''; btn.disabled = true; btn.textContent = 'Entrando…';
+  try {
+    await cloudLogin(u, pw);
+    applyGate(); // se quita la pantalla para poder pedir el nombre si falta
+    try { await ensureProfile(); } catch (e) {}
+    updateCloudUI();
+    if (listOpen) renderList(); else renderGroups();
+    welcomeSheet(); cloudSync();
+  } catch (e) {
+    err.textContent = (e.status === 400 || e.status === 401) ? 'Usuario o contraseña incorrectos' : (!navigator.onLine || /Failed to fetch|NetworkError|Load failed/i.test(String(e.message))) ? 'Sin internet. Conéctate para iniciar sesión (solo la primera vez).' : 'No se pudo entrar: ' + String(e.message).slice(0, 100);
+  } finally { btn.disabled = false; btn.textContent = 'Entrar'; }
+}
+document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#lgGo')) doGateLogin(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target && (e.target.id === 'lgU' || e.target.id === 'lgP')) doGateLogin(); });
 document.addEventListener('click', async (e) => {
   const b = e.target.closest && e.target.closest('#btnCloudLogin, #btnCloudSync, #btnCloudName'); if (!b) return;
   if (b.id === 'btnCloudLogin') {
-    if (!cloud.session) { loginSheet(); return; }
-    if (await confirmDlg('¿Cerrar sesión?', 'Tus mediciones seguirán en este dispositivo. Los cambios que hagas sin sesión no se subirán hasta que vuelvas a entrar.', 'Cerrar sesión', true)) { cloudLogout(); toast('Sesión cerrada', 2000); }
+    if (!cloud.session) return;
+    if (await confirmDlg('¿Cerrar sesión?', 'Tus mediciones siguen en este dispositivo, pero para volver a usar la app tendrás que iniciar sesión otra vez.', 'Cerrar sesión', true)) { cloudLogout(); toast('Sesión cerrada', 2000); }
   } else if (b.id === 'btnCloudSync') { cloud.again = false; cloudSync(); }
   else if (b.id === 'btnCloudName') {
     const nm = await askName(cloud.profiles[myUid()] || '');
@@ -2972,6 +3008,7 @@ drawSaved();
 netState();
 updateCloudUI();
 setTimeout(cloudSync, 1500);
+if (cloudOn()) setTimeout(() => { const n = myFirstName(); toast(`${saludoHora()}${n ? ', ' + n : ''} 👋`, 3200); }, 900);
 const draft = LS.get('mp.draft', null);
 if (draft && Array.isArray(draft.pts) && draft.pts.length) {
   state.mode = draft.mode === 'dist' ? 'dist' : 'area';
