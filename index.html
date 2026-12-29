@@ -210,6 +210,9 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .dot{width:12px;height:12px;border-radius:50%;flex:none;display:inline-block}
 .cmain{font-size:22px;font-weight:800;color:var(--g9);margin-top:2px}
 .csub{font-size:12px;color:var(--mut);margin-top:2px}
+.cauthor{font-size:12px;color:var(--mut);margin-top:2px;font-weight:600}
+.tauthor{color:var(--mut);font-weight:600}
+#infoFolder:disabled{opacity:.7}
 .cnote{font-size:13px;color:var(--ink);margin-top:5px;white-space:pre-wrap;word-break:break-word}
 .cacts{display:flex;gap:6px;margin-top:9px;flex-wrap:wrap}
 .cacts button{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:7px 10px;font-size:12px;font-weight:600;display:flex;align-items:center;gap:5px;color:var(--g9)}
@@ -545,6 +548,17 @@ body.measuring #panel{padding-top:6px}
         </div>
       </div>
 
+      <div class="sec">Nube</div>
+      <div class="group">
+        <div class="row col">
+          <small id="cloudStatus"></small>
+          <button class="btn" id="btnCloudLogin">Iniciar sesión</button>
+          <button class="btn ghost" id="btnCloudSync" hidden>Sincronizar ahora</button>
+          <button class="btn ghost" id="btnCloudName" hidden>Cambiar mi nombre</button>
+        </div>
+        <label class="row sw" id="rowOnlyMine" hidden><span>Mostrar solo mis mediciones</span><input type="checkbox" data-set="onlyMine"></label>
+      </div>
+
       <div class="sec">Datos</div>
       <div class="group">
         <div class="row col">
@@ -564,7 +578,7 @@ body.measuring #panel{padding-top:6px}
           <small id="installHint">Para usarla como app: en Android abre el menú ⋮ del navegador → «Instalar app». En iPhone: botón Compartir → «Añadir a pantalla de inicio».</small>
         </div>
       </div>
-      <p class="about">Agromap · v1.20.1<br>Área calculada sobre el elipsoide WGS84. La precisión depende del GPS (normalmente ±3 a ±10 m en cada punto).</p>
+      <p class="about">Agromap · v1.21<br>Área calculada sobre el elipsoide WGS84. La precisión depende del GPS (normalmente ±3 a ±10 m en cada punto).</p>
     </div>
   </section>
 
@@ -747,7 +761,7 @@ function fmtDistShort(m, sys) {
  * ==================================================================== */
 const storedSettings = LS.get('mp.settings', {}) || {};
 const settings = Object.assign({
-  areaUnit: 'ha', distSystem: 'metric', input: 'tap', showSaved: true, hideNone: false, showLabels: true, showNames: true, showQuote: true, satZoom: 17, rotateMap: true,
+  areaUnit: 'ha', distSystem: 'metric', input: 'tap', showSaved: true, hideNone: false, showLabels: true, showNames: true, showQuote: true, onlyMine: false, satZoom: 17, rotateMap: true,
   minStep: 3, keepAwake: true, layer: 'hyb'
 }, storedSettings);
 if (!storedSettings.v || storedSettings.v < 2) { settings.layer = 'hyb'; } // v2: mapa híbrido por defecto
@@ -757,10 +771,10 @@ let items = LS.get('mp.items', []);
 if (!Array.isArray(items)) items = [];
 const state = { mode: 'area', pts: [], editingId: null, tab: 'measure', drawing: false };
 const persistSettings = () => LS.set('mp.settings', settings);
-const persistItems = () => LS.set('mp.items', items);
+const persistItems = () => { const ok = LS.set('mp.items', items); cloudDirty(); return ok; };
 let folders = LS.get('mp.folders', []);
 if (!Array.isArray(folders)) folders = [];
-const persistFolders = () => LS.set('mp.folders', folders);
+const persistFolders = () => { const ok = LS.set('mp.folders', folders); cloudDirty(); return ok; };
 
 /* Papelera: lo que se elimina se guarda 30 días antes de borrarse del todo */
 const TRASH_DAYS = 30;
@@ -794,6 +808,258 @@ function restoreFromTrash(ids) {
   return moved;
 }
 function updateTrashLabel() { const el = document.getElementById('btnTrashTxt'); if (el) el.textContent = trash.length ? `Papelera (${trash.length})` : 'Papelera'; }
+
+/* ====================================================================
+ *  Nube (Supabase): inicio de sesión + sincronización automática
+ *  - Todos ven las mediciones de todos; cada uno edita/borra solo las suyas.
+ *  - Funciona sin internet: los cambios se guardan aquí y se suben solos.
+ * ==================================================================== */
+const SB_URL = 'https://ktstfoptumszlaintcro.supabase.co';   // proyecto unidos-app (tablas agromap_*)
+const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imt0c3Rmb3B0dW1zemxhaW50Y3JvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI4NjUyMzcsImV4cCI6MjA5ODQ0MTIzN30.kAWe2_fErNDrITTbm_-8qHp2nJr1JQ6KxYwzWbKBjx0';   // clave pública (anon)
+const cloud = { session: LS.get('mp.session', null), profiles: LS.get('mp.profiles', {}) || {}, meta: LS.get('mp.sync', null) || {}, busy: false, again: false, timer: null, err: '', last: 0, pending: false };
+if (!cloud.meta.sigI) cloud.meta.sigI = {};
+if (!cloud.meta.sigF) cloud.meta.sigF = {};
+const cloudConfigured = () => !!(SB_URL && SB_KEY);
+const cloudOn = () => cloudConfigured() && !!cloud.session;
+const saveMeta = () => LS.set('mp.sync', cloud.meta);
+const myUid = () => cloud.meta.uid || (cloud.session && cloud.session.user && cloud.session.user.id) || null;
+// Mía = la creé yo (o es local y aún no tiene dueño). Las de otros solo se ven.
+const isMine = (x) => !x.owner || x.owner === myUid();
+const ownerName = (it) => (it.owner && cloud.profiles[it.owner]) || (isMine(it) ? (cloud.profiles[myUid()] || 'Yo') : 'Otro usuario');
+const showAuthor = () => cloudConfigured() && (!!cloud.session || items.some((i) => i.owner));
+const notMineMsg = (it) => toast(`Esta medición es de ${ownerName(it)}: solo ella o él puede modificarla`, 3400);
+const hashStr = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = (((h << 5) + h) + s.charCodeAt(i)) | 0; return h.toString(36) + '.' + s.length; };
+const sigItem = (it) => hashStr(JSON.stringify([it.type, it.name || '', it.notes || '', it.folder || null, it.area == null ? null : it.area, it.perim == null ? null : it.perim, it.length == null ? null : it.length, it.created || 0, it.pts]));
+const sigFolder = (f) => hashStr(JSON.stringify([f.name, f.color || null, f.created || 0]));
+const chunksOf = (a, n) => { const r = []; for (let i = 0; i < a.length; i += n) r.push(a.slice(i, i + n)); return r; };
+
+async function sb(path, { method = 'GET', body, headers = {}, token = true } = {}) {
+  const h = Object.assign({ apikey: SB_KEY }, headers);
+  h.Authorization = 'Bearer ' + ((token && cloud.session) ? cloud.session.access_token : SB_KEY);
+  if (body !== undefined) h['Content-Type'] = 'application/json';
+  const r = await fetch(SB_URL + path, { method, headers: h, body: body !== undefined ? JSON.stringify(body) : undefined });
+  const t = await r.text();
+  if (!r.ok) { const e = new Error(t.slice(0, 200) || ('HTTP ' + r.status)); e.status = r.status; throw e; }
+  return t ? JSON.parse(t) : null;
+}
+function setSession(d) {
+  cloud.session = { access_token: d.access_token, refresh_token: d.refresh_token, expires_at: Math.floor(Date.now() / 1000) + (d.expires_in || 3600), user: { id: d.user.id, email: d.user.email } };
+  LS.set('mp.session', cloud.session);
+}
+async function ensureToken() {
+  const s = cloud.session; if (!s) throw new Error('nologin');
+  if (s.expires_at - 60 > Date.now() / 1000) return;
+  try { setSession(await sb('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: s.refresh_token }, token: false })); }
+  catch (e) { if (e.status === 400 || e.status === 401) { cloud.session = null; LS.del('mp.session'); updateCloudUI(); } throw e; }
+}
+async function cloudLogin(user, pass) {
+  const u = String(user).trim();
+  const email = u.includes('@') ? u : u.toLowerCase() + '@agromap.pe';
+  const d = await sb('/auth/v1/token?grant_type=password', { method: 'POST', body: { email, password: pass }, token: false });
+  setSession(d);
+  if (cloud.meta.uid !== d.user.id) { cloud.meta = { uid: d.user.id, sinceF: '', sinceI: '', sigI: {}, sigF: {} }; saveMeta(); }
+  return d.user;
+}
+function cloudLogout() {
+  clearTimeout(cloud.timer);
+  cloud.session = null; LS.del('mp.session'); cloud.err = ''; updateCloudUI();
+  if (listOpen) renderList(); else renderGroups();
+}
+
+async function loadProfiles() {
+  const rows = await sb('/rest/v1/agromap_perfiles?select=id,nombre');
+  const m = {}; (rows || []).forEach((r) => { m[r.id] = r.nombre; });
+  cloud.profiles = m; LS.set('mp.profiles', m);
+}
+function askName(def) {
+  return new Promise((res) => {
+    const body = document.createElement('div');
+    body.innerHTML = `<p>Este nombre aparecerá en las mediciones que agregues.</p><label class="field"><span>Tu nombre</span><input id="cnIn" maxlength="40" value="${esc(def)}"></label>`;
+    showSheet({ title: 'Tu nombre', body, dismiss: false, actions: [{ text: 'Guardar', onClick: () => {
+      const v = $('#cnIn', body).value.trim(); if (!v) { toast('Escribe tu nombre'); return true; } res(v);
+    } }] });
+    setTimeout(() => { const i = $('#cnIn', body); if (i) { i.focus(); i.select(); } }, 80);
+  });
+}
+async function saveMyName(nombre) {
+  const uid = myUid();
+  await sb('/rest/v1/agromap_perfiles?on_conflict=id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: { id: uid, nombre } });
+  cloud.profiles[uid] = nombre; LS.set('mp.profiles', cloud.profiles);
+}
+async function ensureProfile() {
+  await loadProfiles();
+  const uid = myUid();
+  if (!cloud.profiles[uid]) {
+    const em = ((cloud.session && cloud.session.user.email) || '').split('@')[0] || '';
+    const nombre = await askName(em ? em.charAt(0).toUpperCase() + em.slice(1) : '');
+    await saveMyName(nombre);
+  }
+}
+
+const itemRow = (it, uid) => ({ id: it.id, owner: uid, type: it.type, name: it.name || '', notes: it.notes || '', color: it.color || null, folder: it.folder || null, pts: it.pts, area: it.area == null ? null : it.area, perim: it.perim == null ? null : it.perim, length: it.length == null ? null : it.length, created: it.created || null, deleted: false });
+const folderRow = (f, uid) => ({ id: f.id, owner: uid, name: f.name, color: f.color || null, hidden: false, created: f.created || null, deleted: false });
+const UPSERT = { Prefer: 'resolution=merge-duplicates,return=minimal' };
+const inList = (ids) => 'in.(' + ids.map((i) => '"' + String(i).replace(/"/g, '') + '"').join(',') + ')';
+
+async function pushAll(uid) {
+  const m = cloud.meta;
+  items.forEach((i) => { if (!i.owner) i.owner = uid; });
+  folders.forEach((f) => { if (!f.owner) f.owner = uid; });
+  // carpetas
+  const upF = folders.filter((f) => f.owner === uid && m.sigF[f.id] !== sigFolder(f)).map((f) => [f, sigFolder(f)]);
+  const delF = Object.keys(m.sigF).filter((id) => !folders.some((f) => f.id === id));
+  for (const part of chunksOf(upF, 200)) {
+    await sb('/rest/v1/agromap_carpetas?on_conflict=id', { method: 'POST', headers: UPSERT, body: part.map(([f]) => folderRow(f, uid)) });
+    part.forEach(([f, s]) => { m.sigF[f.id] = s; }); saveMeta();
+  }
+  for (const part of chunksOf(delF, 100)) {
+    await sb('/rest/v1/agromap_carpetas?owner=eq.' + uid + '&id=' + encodeURIComponent(inList(part)), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: { deleted: true } });
+    part.forEach((id) => { delete m.sigF[id]; }); saveMeta();
+  }
+  // mediciones
+  const upI = items.filter((i) => i.owner === uid && m.sigI[i.id] !== sigItem(i)).map((i) => [i, sigItem(i)]);
+  const delI = Object.keys(m.sigI).filter((id) => !items.some((i) => i.id === id));
+  for (const part of chunksOf(upI, 100)) {
+    await sb('/rest/v1/agromap_mediciones?on_conflict=id', { method: 'POST', headers: UPSERT, body: part.map(([i]) => itemRow(i, uid)) });
+    part.forEach(([i, s]) => { m.sigI[i.id] = s; }); saveMeta();
+  }
+  for (const part of chunksOf(delI, 100)) {
+    await sb('/rest/v1/agromap_mediciones?owner=eq.' + uid + '&id=' + encodeURIComponent(inList(part)), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: { deleted: true } });
+    part.forEach((id) => { delete m.sigI[id]; }); saveMeta();
+  }
+  return upF.length + upI.length + delF.length + delI.length;
+}
+
+function applyFolderRow(r, uid) {
+  const m = cloud.meta, i = folders.findIndex((f) => f.id === r.id);
+  if (r.deleted) { delete m.sigF[r.id]; if (i >= 0) { folders.splice(i, 1); return true; } return false; }
+  const mineRow = r.owner === uid;
+  const nf = { id: r.id, name: r.name, color: r.color || FOLDER_COLORS[0], created: r.created || 0, owner: r.owner };
+  if (i < 0) { folders.push(nf); if (mineRow) m.sigF[r.id] = sigFolder(nf); return true; }
+  const f = folders[i];
+  if (mineRow && m.sigF[f.id] !== sigFolder(f)) return false; // cambio local pendiente de subir
+  const same = sigFolder(f) === sigFolder(nf) && f.owner === r.owner;
+  if (!same) { f.name = nf.name; f.color = nf.color; f.created = nf.created; f.owner = nf.owner; }
+  if (mineRow) m.sigF[f.id] = sigFolder(f);
+  return !same;
+}
+function applyItemRow(r, uid) {
+  const m = cloud.meta, i = items.findIndex((x) => x.id === r.id);
+  if (r.deleted) { delete m.sigI[r.id]; if (i >= 0) { items.splice(i, 1); sel.delete(r.id); return true; } return false; }
+  const mineRow = r.owner === uid;
+  const ni = { id: r.id, type: r.type, name: r.name, notes: r.notes || '', color: r.color || NONE_COLOR, folder: r.folder || null, pts: r.pts || [], area: r.area, perim: r.perim, length: r.length, created: r.created || Date.parse(r.updated_at), updated: Date.parse(r.updated_at), owner: r.owner };
+  if (r.type === 'dist') { delete ni.area; delete ni.perim; } else delete ni.length;
+  if (i < 0) { items.push(ni); if (mineRow) m.sigI[r.id] = sigItem(ni); return true; }
+  const it = items[i];
+  if (mineRow && m.sigI[it.id] !== sigItem(it)) return false;
+  const same = sigItem(it) === sigItem(ni) && it.owner === r.owner;
+  if (!same) items[i] = Object.assign(ni, { color: it.color || ni.color });
+  if (mineRow) m.sigI[r.id] = sigItem(items[i]);
+  return !same;
+}
+async function pullTable(table, sinceKey, apply, uid) {
+  let changed = false;
+  for (let guard = 0; guard < 50; guard++) {
+    const since = cloud.meta[sinceKey] || '1970-01-01T00:00:00Z';
+    const rows = await sb(`/rest/v1/${table}?select=*&updated_at=gte.${encodeURIComponent(since)}&order=updated_at.asc&limit=1000`);
+    (rows || []).forEach((r) => { if (apply(r, uid)) changed = true; });
+    const last = rows && rows.length ? rows[rows.length - 1].updated_at : since;
+    const moved = last !== since;
+    cloud.meta[sinceKey] = last;
+    if (!rows || rows.length < 1000 || !moved) break;
+  }
+  return changed;
+}
+async function pullAll(uid) {
+  const cf = await pullTable('agromap_carpetas', 'sinceF', applyFolderRow, uid);
+  const ci = await pullTable('agromap_mediciones', 'sinceI', applyItemRow, uid);
+  saveMeta();
+  if (cf) LS.set('mp.folders', folders);
+  if (ci) { items.sort((a, b) => (b.created || 0) - (a.created || 0)); LS.set('mp.items', items); }
+  if (cf || ci) { drawSaved(); if (listOpen) renderList(); else renderGroups(); }
+  return cf || ci;
+}
+
+async function cloudSync() {
+  if (!cloudOn()) return;
+  if (!navigator.onLine) { cloud.pending = true; updateCloudUI(); return; }
+  if (cloud.busy) { cloud.again = true; return; }
+  cloud.busy = true; cloud.err = ''; updateCloudUI();
+  try {
+    await ensureToken();
+    const uid = cloud.session.user.id;
+    if (cloud.meta.uid !== uid) { cloud.meta = { uid, sinceF: '', sinceI: '', sigI: {}, sigF: {} }; saveMeta(); }
+    await ensureProfile();
+    await pushAll(uid);
+    await pullAll(uid);
+    cloud.last = Date.now(); cloud.pending = false; LS.set('mp.lastSync', cloud.last);
+  } catch (e) {
+    cloud.err = (e && e.status === 401) ? 'Tu sesión venció. Vuelve a iniciar sesión.' : (!navigator.onLine || /Failed to fetch|NetworkError|Load failed/i.test(String(e && e.message))) ? '' : 'No se pudo sincronizar: ' + String((e && e.message) || e).slice(0, 120);
+    cloud.pending = true;
+  } finally {
+    cloud.busy = false; updateCloudUI();
+    if (cloud.again) { cloud.again = false; setTimeout(cloudSync, 400); }
+  }
+}
+function cloudDirty() {
+  if (!cloudOn()) return;
+  cloud.pending = true;
+  clearTimeout(cloud.timer); cloud.timer = setTimeout(cloudSync, 2000);
+}
+cloud.last = LS.get('mp.lastSync', 0) || 0;
+function updateCloudUI() {
+  const st = document.getElementById('cloudStatus'); if (!st) return;
+  const login = $('#btnCloudLogin'), syncB = $('#btnCloudSync'), nameB = $('#btnCloudName'), only = $('#rowOnlyMine');
+  if (!cloudConfigured()) { st.textContent = 'La nube aún no está configurada en esta app.'; login.hidden = true; syncB.hidden = true; nameB.hidden = true; only.hidden = true; return; }
+  const on = !!cloud.session;
+  login.hidden = false; login.textContent = on ? 'Cerrar sesión' : 'Iniciar sesión'; login.className = on ? 'btn ghost' : 'btn';
+  syncB.hidden = !on; nameB.hidden = !on; only.hidden = !on;
+  if (!on) { st.textContent = 'Inicia sesión para guardar tus mediciones en la nube y ver las de tu equipo.'; return; }
+  const nm = cloud.profiles[myUid()] || cloud.session.user.email;
+  let s = `Sesión de ${nm}. `;
+  if (cloud.busy) s += 'Sincronizando…';
+  else if (cloud.err) s += cloud.err;
+  else if (!navigator.onLine) s += 'Sin internet: tus cambios se subirán solos al volver la señal.';
+  else if (cloud.pending) s += 'Hay cambios por subir…';
+  else s += cloud.last ? `Todo sincronizado · ${fmtDate(cloud.last)}` : 'Sin sincronizar aún.';
+  st.textContent = s;
+}
+function loginSheet() {
+  const body = document.createElement('div');
+  body.innerHTML = `<p>Entra con el usuario y la contraseña que te dieron. Al entrar, las mediciones guardadas en este dispositivo se subirán a la nube y las verá todo el equipo.</p>
+    <label class="field"><span>Usuario o correo</span><input id="lgU" autocapitalize="none" autocomplete="username" spellcheck="false"></label>
+    <label class="field"><span>Contraseña</span><input id="lgP" type="password" autocomplete="current-password"></label>
+    <p id="lgErr" style="color:var(--red);font-size:13px;min-height:18px;margin:0"></p>`;
+  showSheet({ title: 'Iniciar sesión', body, actions: [
+    { text: 'Cancelar', cls: 'ghost' },
+    { text: 'Entrar', onClick: async () => {
+      const u = $('#lgU', body).value, p = $('#lgP', body).value, err = $('#lgErr', body);
+      if (!u.trim() || !p) { err.textContent = 'Escribe usuario y contraseña'; return true; }
+      err.textContent = 'Entrando…';
+      try { await cloudLogin(u, p); }
+      catch (e) { err.textContent = (e.status === 400 || e.status === 401) ? 'Usuario o contraseña incorrectos' : (!navigator.onLine || /Failed to fetch|NetworkError|Load failed/i.test(String(e.message))) ? 'Sin internet. Intenta de nuevo con señal.' : 'No se pudo entrar: ' + String(e.message).slice(0, 100); return true; }
+      updateCloudUI(); toast('Sesión iniciada. Sincronizando…', 2600);
+      if (listOpen) renderList(); else renderGroups();
+      cloudSync();
+    } }
+  ] });
+  setTimeout(() => { const i = $('#lgU', body); if (i) i.focus(); }, 80);
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest && e.target.closest('#btnCloudLogin, #btnCloudSync, #btnCloudName'); if (!b) return;
+  if (b.id === 'btnCloudLogin') {
+    if (!cloud.session) { loginSheet(); return; }
+    if (await confirmDlg('¿Cerrar sesión?', 'Tus mediciones seguirán en este dispositivo. Los cambios que hagas sin sesión no se subirán hasta que vuelvas a entrar.', 'Cerrar sesión', true)) { cloudLogout(); toast('Sesión cerrada', 2000); }
+  } else if (b.id === 'btnCloudSync') { cloud.again = false; cloudSync(); }
+  else if (b.id === 'btnCloudName') {
+    const nm = await askName(cloud.profiles[myUid()] || '');
+    try { await saveMyName(nm); updateCloudUI(); if (listOpen) renderList(); toast('Nombre actualizado', 2000); } catch (er) { toast('No se pudo guardar el nombre (¿hay internet?)', 3200); }
+  }
+});
+window.addEventListener('online', () => { updateCloudUI(); cloudSync(); });
+window.addEventListener('offline', updateCloudUI);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') cloudSync(); });
+setInterval(() => { if (document.visibilityState === 'visible') cloudSync(); }, 60000);
 const natural = (a, b) => String(a).localeCompare(String(b), 'es', { numeric: true, sensitivity: 'base' });
 const folderById = (id) => (id ? folders.find((f) => f.id === id) : undefined);
 const folderName = (id) => (folderById(id) || {}).name || '';
@@ -804,7 +1070,7 @@ const folderColor = (f) => f.color || FOLDER_COLORS[Math.max(0, folders.indexOf(
 // El color de cada lote lo da su carpeta (Sin carpeta = verde claro).
 const itemColor = (it) => { const f = folderById(it.folder); return f ? folderColor(f) : NONE_COLOR; };
 let mapItemFilter = null; // filtro de segundo nivel: una sola medición (solo en esta sesión)
-const itemShown = (it) => { if (mapItemFilter && it.id !== mapItemFilter) return false; const f = folderById(it.folder); return f ? !f.hidden : !settings.hideNone; };
+const itemShown = (it) => { if (mapItemFilter && it.id !== mapItemFilter) return false; if (settings.onlyMine && !isMine(it)) return false; const f = folderById(it.folder); return f ? !f.hidden : !settings.hideNone; };
 function makeFolder(name) {
   name = String(name).trim().slice(0, 60);
   const ex = folders.find((f) => f.name.toLowerCase() === name.toLowerCase());
@@ -1204,6 +1470,9 @@ function fillInfo(it) {
   $('#infoCoords').textContent = c ? `lat.: ${c.lat.toFixed(6)}, long.: ${c.lng.toFixed(6)}` : '';
   $('#infoDate').textContent = it.created ? new Date(it.created).toLocaleString('es-PE', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   const ta = $('#infoNotes'); ta.value = it.notes || ''; ta.dataset.orig = it.notes || ''; $('#infoSaveNote').disabled = true;
+  const mine = isMine(it);
+  if (showAuthor()) $('#infoDate').textContent = `Agregada por ${ownerName(it)}` + ($('#infoDate').textContent ? ' · ' + $('#infoDate').textContent : '');
+  $('#infoEdit').hidden = !mine; $('#infoDel').hidden = !mine; $('#infoFolder').disabled = !mine; ta.readOnly = !mine; $('#infoSaveNote').hidden = !mine;
 }
 /* si la ficha tapa el lote, mueve el mapa para que quede a la vista */
 function revealPicked(it) {
@@ -1277,15 +1546,17 @@ $('#infoExpand').addEventListener('click', () => setInfoOpen(!infoOpen));
   sh.addEventListener('pointercancel', () => { if (!drag) return; drag = null; sh.classList.remove('dragging'); setInfoOpen(infoOpen); }); // el navegador tomó el gesto: volver a la altura actual
 })();
 $('#infoShare').addEventListener('click', () => { if (pickId) openExport([pickId]); });
-$('#infoEdit').addEventListener('click', () => { const it = items.find((i) => i.id === pickId); if (it) editMenu(it); });
+$('#infoEdit').addEventListener('click', () => { const it = items.find((i) => i.id === pickId); if (!it) return; if (!isMine(it)) return notMineMsg(it); editMenu(it); });
 $('#infoDel').addEventListener('click', async () => {
   const it = items.find((i) => i.id === pickId); if (!it) return;
+  if (!isMine(it)) return notMineMsg(it);
   if (!(await confirmDlg('¿Eliminar medición?', `«${it.name}» irá a la papelera. Podrás restaurarla desde Ajustes durante ${TRASH_DAYS} días.`, 'Eliminar', true))) return;
   trashItems([it]); items = items.filter((i) => i.id !== it.id); sel.delete(it.id); persistItems(); drawSaved(); renderList(); refreshInfo();
   toast('Enviada a la papelera (Ajustes → Papelera)', 3200);
 });
 $('#infoFolder').addEventListener('click', async () => {
   const it = items.find((i) => i.id === pickId); if (!it) return;
+  if (!isMine(it)) return notMineMsg(it);
   const choice = await pickFolder({ title: 'Asignar grupo', initial: folderById(it.folder) ? it.folder : 'none', okText: 'Asignar' });
   if (choice === undefined) return;
   it.folder = choice === 'none' ? null : choice; persistItems(); drawSaved(); renderList();
@@ -1299,6 +1570,7 @@ $('#infoCopy').addEventListener('click', async () => {
 $('#infoNotes').addEventListener('input', (e) => { $('#infoSaveNote').disabled = e.target.value === e.target.dataset.orig; });
 $('#infoSaveNote').addEventListener('click', () => {
   const it = items.find((i) => i.id === pickId); if (!it) return;
+  if (!isMine(it)) return notMineMsg(it);
   it.notes = $('#infoNotes').value.trim(); it.updated = Date.now(); persistItems();
   $('#infoNotes').dataset.orig = $('#infoNotes').value; $('#infoSaveNote').disabled = true; toast('Nota guardada', 1600);
 });
@@ -1892,6 +2164,7 @@ let folderFilter = 'all'; // 'all' | 'none' | id de carpeta
 function filteredList() {
   const q = ($('#listQ').value || '').trim().toLowerCase();
   return items.filter((i) => {
+    if (settings.onlyMine && !isMine(i)) return false;
     if (folderFilter === 'none' && folderById(i.folder)) return false;
     if (folderFilter !== 'all' && folderFilter !== 'none' && i.folder !== folderFilter) return false;
     return !q || (i.name + ' ' + i.notes + ' ' + folderName(i.folder)).toLowerCase().includes(q);
@@ -1960,7 +2233,7 @@ function renderList() {
       const l1 = isA ? fmtArea(it.area || 0, settings.areaUnit) : fmtDist(it.length || 0, settings.distSystem);
       const l2 = isA ? fmtDist(it.perim || 0, settings.distSystem) : `${it.pts.length} puntos`;
       return `<div class="trow" data-id="${it.id}"><div class="tth" data-tid="${it.id}"></div><div class="ttx"><b>${esc(it.name || 'Sin nombre')}</b>
-        <div class="tl"><svg><use href="#i-${isA ? 'area' : 'ruler'}"/></svg>${l1}</div><div class="tl"><svg><use href="#i-${isA ? 'perim' : 'pin'}"/></svg>${l2}</div></div></div>`;
+        <div class="tl"><svg><use href="#i-${isA ? 'area' : 'ruler'}"/></svg>${l1}</div><div class="tl"><svg><use href="#i-${isA ? 'perim' : 'pin'}"/></svg>${l2}</div>${showAuthor() ? `<div class="tl tauthor">👤 ${esc(ownerName(it))}</div>` : ''}</div></div>`;
     }).join('');
     attachThumbs();
   } else {
@@ -1975,12 +2248,13 @@ function renderList() {
           ${ftag ? `<div style="margin-top:3px">${ftag}</div>` : ''}
           <div class="cmain">${main}</div>
           <div class="csub">${sub} · ${fmtDate(it.updated)}</div>
+          ${showAuthor() ? `<div class="cauthor">👤 ${esc(ownerName(it))}</div>` : ''}
           ${it.notes ? `<div class="cnote">${esc(it.notes)}</div>` : ''}
           <div class="cacts">
             <button data-act="view"><svg class="i"><use href="#i-eye"/></svg>Ver</button>
-            <button data-act="edit"><svg class="i"><use href="#i-edit"/></svg>Editar</button>
+            ${isMine(it) ? '<button data-act="edit"><svg class="i"><use href="#i-edit"/></svg>Editar</button>' : ''}
             <button data-act="export"><svg class="i"><use href="#i-share"/></svg>Exportar</button>
-            <button data-act="del" class="del"><svg class="i"><use href="#i-trash"/></svg>Borrar</button>
+            ${isMine(it) ? '<button data-act="del" class="del"><svg class="i"><use href="#i-trash"/></svg>Borrar</button>' : ''}
           </div>
         </div></div>`;
     }).join('');
@@ -2069,11 +2343,12 @@ $('#listBody').addEventListener('click', async (e) => {
   else if (act === 'view') { if (!itemShown(it)) toast('Esta carpeta está oculta en el mapa', 3000); go('measure'); setTimeout(() => { map.fitBounds(L.latLngBounds(it.pts), { padding: [50, 50], maxZoom: 19 }); if (itemShown(it)) pickItem(it.id); else toast(it.name); }, 80); }
   else if (act === 'export') openExport([id]);
   else if (act === 'del') {
+    if (!isMine(it)) return notMineMsg(it);
     if (await confirmDlg('¿Eliminar medición?', `«${it.name}» irá a la papelera. Podrás restaurarla desde Ajustes durante ${TRASH_DAYS} días.`, 'Eliminar', true)) {
       trashItems([it]); items = items.filter((i) => i.id !== id); sel.delete(id); persistItems(); drawSaved(); renderList();
       toast('Enviada a la papelera (Ajustes → Papelera)', 3200);
     }
-  } else if (act === 'edit') editMenu(it);
+  } else if (act === 'edit') { if (!isMine(it)) return notMineMsg(it); editMenu(it); }
 });
 $('#listQ').addEventListener('input', renderList);
 
@@ -2085,20 +2360,24 @@ $('#chkAll').addEventListener('change', (e) => {
   updateSelBar(list);
 });
 $('#btnMove').addEventListener('click', async () => {
-  const ids = Array.from(sel); if (!ids.length) return;
+  let ids = Array.from(sel); if (!ids.length) return;
+  const nOther = ids.filter((id) => { const x = items.find((i) => i.id === id); return x && !isMine(x); }).length;
+  if (nOther) { ids = ids.filter((id) => { const x = items.find((i) => i.id === id); return x && isMine(x); }); if (!ids.length) { toast('Esas mediciones son de otros usuarios: solo puedes verlas', 3400); return; } toast(`Se omitieron ${nOther} medición(es) de otros usuarios`, 3000); }
   const chosen = ids.map((id) => (items.find((i) => i.id === id) || {}).folder || null);
   const same = chosen.every((f) => f === chosen[0]);
   const choice = await pickFolder({ title: `Mover ${ids.length} medición(es) a…`, initial: same ? (chosen[0] || 'none') : 'none', okText: 'Mover' });
   if (choice === undefined) return;
   const target = choice === 'none' ? null : choice;
-  items.forEach((i) => { if (sel.has(i.id)) i.folder = target; });
+  items.forEach((i) => { if (ids.includes(i.id) && isMine(i)) i.folder = target; });
   persistItems(); sel.clear(); renderList();
   toast(`${ids.length} medición(es) ${target ? 'movida(s) a «' + folderName(target) + '»' : 'sin carpeta'}`, 3200);
 });
 $('#btnDelSel').addEventListener('click', async () => {
-  const ids = Array.from(sel); if (!ids.length) return;
+  let ids = Array.from(sel); if (!ids.length) return;
+  const nOther = ids.filter((id) => { const x = items.find((i) => i.id === id); return x && !isMine(x); }).length;
+  if (nOther) { ids = ids.filter((id) => { const x = items.find((i) => i.id === id); return x && isMine(x); }); if (!ids.length) { toast('Esas mediciones son de otros usuarios: solo puedes verlas', 3400); return; } toast(`Se omitieron ${nOther} medición(es) de otros usuarios`, 3000); }
   if (!(await confirmDlg(`¿Eliminar ${ids.length} medición(es)?`, `Irán a la papelera. Podrás restaurarlas desde Ajustes durante ${TRASH_DAYS} días.`, 'Eliminar', true))) return;
-  trashItems(items.filter((i) => sel.has(i.id))); items = items.filter((i) => !sel.has(i.id)); sel.clear(); persistItems(); drawSaved(); renderList();
+  const idset = new Set(ids); trashItems(items.filter((i) => idset.has(i.id))); items = items.filter((i) => !idset.has(i.id)); sel.clear(); persistItems(); drawSaved(); renderList();
   toast(`${ids.length} medición(es) enviadas a la papelera`, 3200);
 });
 $('#btnExportSel').addEventListener('click', () => {
@@ -2131,11 +2410,13 @@ async function newFolderFlow() {
   toast(`Carpeta «${fo.name}» creada`, 3000);
 }
 async function renameFolderFlow(f) {
+  if (!isMine(f)) { toast('Esta carpeta es de otro usuario: solo puedes verla', 3000); return; }
   const nm = await nameDialog({ title: 'Renombrar carpeta', value: f.name, exceptId: f.id, label: 'Nombre de la carpeta' });
   if (nm === undefined) return;
   f.name = nm; persistFolders(); renderList();
 }
 async function deleteFolderFlow(f) {
+  if (!isMine(f)) { toast('Esta carpeta es de otro usuario: solo puedes verla', 3000); return; }
   const n = items.filter((i) => i.folder === f.id).length;
   if (!(await confirmDlg('¿Eliminar carpeta?', `Se eliminará la carpeta «${f.name}».${n ? ` Sus ${n} medición(es) NO se borran: pasan a «Sin carpeta».` : ''}`, 'Eliminar carpeta', true))) return;
   items.forEach((i) => { if (i.folder === f.id) i.folder = null; });
@@ -2144,6 +2425,7 @@ async function deleteFolderFlow(f) {
   if (listOpen && folderFilter === f.id) closeGroup(); else renderList();
 }
 function colorFolderFlow(f) {
+  if (!isMine(f)) { toast('Esta carpeta es de otro usuario: solo puedes verla', 3000); return; }
   const cur = folderColor(f);
   const body = document.createElement('div');
   body.innerHTML = `<div class="colors" style="flex-wrap:wrap">${FOLDER_COLORS.map((c) => `<label><input type="radio" name="fc" value="${c}" ${c === cur ? 'checked' : ''}><i style="background:${c}"></i></label>`).join('')}</div>`;
@@ -2252,11 +2534,11 @@ function groupMenu(key) {
     ['open', 'i-folder', 'Abrir'],
     ['list', 'i-list', 'Lista'],
     ['map', 'i-map', 'Ver solo esta en el mapa'],
-    real && ['rename', 'i-edit', 'Renombrar'],
-    real && ['color', 'i-palette', 'Cambiar color'],
+    real && isMine(f) && ['rename', 'i-edit', 'Renombrar'],
+    real && isMine(f) && ['color', 'i-palette', 'Cambiar color'],
     ['eye', off ? 'i-eye' : 'i-eyeoff', off ? 'Mostrar en el mapa' : 'Ocultar del mapa'],
     ['export', 'i-share', 'Exportar'],
-    real && ['del', 'i-trash', 'Eliminar carpeta', 'red']
+    real && isMine(f) && ['del', 'i-trash', 'Eliminar carpeta', 'red']
   ].filter(Boolean);
   body.innerHTML = opts.map(([k, ic, t, c]) => `<button data-k="${k}" class="${c || ''}"><svg><use href="#${ic}"/></svg>${t}</button>`).join('');
   const sh = showSheet({ title: real ? f.name : 'Sin carpeta', body, actions: [{ text: 'Cerrar', cls: 'ghost' }] });
@@ -2291,6 +2573,7 @@ $('#btnHMenu').addEventListener('click', () => { if (folderById(folderFilter)) g
 $('#listBody').addEventListener('click', (e) => { if (e.target.closest('#btnSeeAll')) openGroup('all'); });
 
 function editMenu(it) {
+  if (!isMine(it)) return notMineMsg(it);
   const body = document.createElement('div');
   body.innerHTML = '<p>¿Qué quieres cambiar?</p>';
   showSheet({
@@ -2320,6 +2603,7 @@ function renameDialog(it) {
   });
 }
 async function loadForEdit(it) {
+  if (!isMine(it)) return notMineMsg(it);
   if (state.pts.length >= 2 && !(await confirmDlg('¿Descartar la medición actual?', 'Tienes una medición sin guardar en el mapa. Se reemplazará por la que vas a editar.', 'Descartar', true))) return;
   state.mode = it.type; state.pts = toObj(it); state.editingId = it.id; state.drawing = true;
   $('#editText').textContent = `Editando «${it.name}»`; $('#editBanner').hidden = false;
@@ -2514,11 +2798,12 @@ function dupKey(it) {
 }
 function findDuplicates() {
   const hasF = (it) => !!folderById(it.folder);
-  const inFolder = new Set(items.filter(hasF).map(dupKey));
+  const mine = items.filter(isMine); // solo se limpian las propias
+  const inFolder = new Set(mine.filter(hasF).map(dupKey));
   const drop = new Map(); // id -> motivo
-  items.forEach((it) => { if (!hasF(it) && inFolder.has(dupKey(it))) drop.set(it.id, 'a'); });
+  mine.forEach((it) => { if (!hasF(it) && inFolder.has(dupKey(it))) drop.set(it.id, 'a'); });
   const seen = new Map();
-  [...items].sort((x, y) => (x.created || 0) - (y.created || 0)).forEach((it) => {
+  [...mine].sort((x, y) => (x.created || 0) - (y.created || 0)).forEach((it) => {
     if (drop.has(it.id)) return;
     const k = (hasF(it) ? it.folder : 'none') + '|' + dupKey(it);
     if (seen.has(k)) drop.set(it.id, 'b'); else seen.set(k, it.id);
@@ -2586,9 +2871,10 @@ $('#trashEmptyBtn').addEventListener('click', async () => {
 });
 updateTrashLabel();
 $('#btnWipe').addEventListener('click', async () => {
-  if (!items.length) return;
-  if (await confirmDlg('¿Borrar TODAS las mediciones?', `Se enviarán ${items.length} medición(es) a la papelera. Podrás restaurarlas desde Ajustes durante ${TRASH_DAYS} días.`, 'Borrar todo', true)) {
-    trashItems(items.slice()); items = []; sel.clear(); persistItems(); drawSaved(); refreshInfo(); toast('Enviadas a la papelera', 3200);
+  const mine = items.filter(isMine);
+  if (!mine.length) return;
+  if (await confirmDlg('¿Borrar TODAS las mediciones?', `Se enviarán ${mine.length} medición(es) tuyas a la papelera${items.length > mine.length ? ' (las de otros usuarios no se tocan)' : ''}. Podrás restaurarlas desde Ajustes durante ${TRASH_DAYS} días.`, 'Borrar todo', true)) {
+    trashItems(mine); items = items.filter((i) => !isMine(i)); sel.clear(); persistItems(); drawSaved(); refreshInfo(); toast('Enviadas a la papelera', 3200);
   }
 });
 
@@ -2684,6 +2970,8 @@ applyInputMode();
 refreshQuote();
 drawSaved();
 netState();
+updateCloudUI();
+setTimeout(cloudSync, 1500);
 const draft = LS.get('mp.draft', null);
 if (draft && Array.isArray(draft.pts) && draft.pts.length) {
   state.mode = draft.mode === 'dist' ? 'dist' : 'area';
