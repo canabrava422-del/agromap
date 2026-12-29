@@ -217,6 +217,9 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke
 #loginGate h1{margin:8px 0 2px;font-size:26px;color:var(--g9)}
 #loginGate p{margin:0 0 6px;color:var(--mut)}
 #loginGate .field{text-align:left}
+#loginGate .pwwrap{position:relative}
+#loginGate .pwwrap input{padding-right:84px}
+#loginGate #lgEye{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:var(--g1);color:var(--g9);font-weight:700;font-size:13px;padding:8px 12px;border-radius:8px}
 #loginGate #lgErr{color:var(--red);font-size:13px;min-height:18px;font-weight:600}
 #loginGate .btn{width:100%;margin-top:4px}
 #loginGate small{display:block;margin-top:12px;color:var(--mut);font-size:12px}
@@ -588,7 +591,7 @@ body.measuring #panel{padding-top:6px}
           <small id="installHint">Para usarla como app: en Android abre el menú ⋮ del navegador → «Instalar app». En iPhone: botón Compartir → «Añadir a pantalla de inicio».</small>
         </div>
       </div>
-      <p class="about">Agromap · v1.22.1<br>Área calculada sobre el elipsoide WGS84. La precisión depende del GPS (normalmente ±3 a ±10 m en cada punto).</p>
+      <p class="about">Agromap · v1.22.2<br>Área calculada sobre el elipsoide WGS84. La precisión depende del GPS (normalmente ±3 a ±10 m en cada punto).</p>
     </div>
   </section>
 
@@ -598,7 +601,7 @@ body.measuring #panel{padding-top:6px}
       <h1>Agromap</h1>
       <p>Inicia sesión para continuar</p>
       <label class="field"><span>Usuario</span><input id="lgU" autocapitalize="none" autocomplete="username" spellcheck="false"></label>
-      <label class="field"><span>Contraseña</span><input id="lgP" type="password" autocomplete="current-password"></label>
+      <label class="field"><span>Contraseña</span><div class="pwwrap"><input id="lgP" type="password" autocomplete="current-password"><button type="button" id="lgEye" aria-label="Mostrar contraseña">Mostrar</button></div></label>
       <p id="lgErr"></p>
       <button class="btn" id="lgGo">Entrar</button>
       <small>La sesión se mantiene en este dispositivo: solo tendrás que entrar una vez.</small>
@@ -1053,7 +1056,7 @@ const gateNeeded = () => cloudConfigured() && !cloud.session;
 function applyGate() {
   const g = document.getElementById('loginGate'); if (!g) return;
   const was = !g.hidden; g.hidden = !gateNeeded();
-  if (was && g.hidden) { const p = $('#lgP'); if (p) p.value = ''; }
+  if (was && g.hidden) { const p = $('#lgP'); if (p) { p.value = ''; p.type = 'password'; } const ey = $('#lgEye'); if (ey) ey.textContent = 'Mostrar'; }
   if (!g.hidden && !was) setTimeout(() => { const i = $('#lgU'); if (i) i.focus(); }, 80);
 }
 const saludoHora = () => { const h = new Date().getHours(); return h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches'; };
@@ -1079,7 +1082,12 @@ async function doGateLogin() {
     err.textContent = (e.status === 400 || e.status === 401) ? 'Usuario o contraseña incorrectos' : (!navigator.onLine || /Failed to fetch|NetworkError|Load failed/i.test(String(e.message))) ? 'Sin internet. Conéctate para iniciar sesión (solo la primera vez).' : 'No se pudo entrar: ' + String(e.message).slice(0, 100);
   } finally { btn.disabled = false; btn.textContent = 'Entrar'; }
 }
-document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#lgGo')) doGateLogin(); });
+document.addEventListener('click', (e) => {
+  if (!e.target.closest) return;
+  if (e.target.closest('#lgGo')) doGateLogin();
+  const eye = e.target.closest('#lgEye');
+  if (eye) { e.preventDefault(); const i = $('#lgP'), show = i.type === 'password'; i.type = show ? 'text' : 'password'; eye.textContent = show ? 'Ocultar' : 'Mostrar'; eye.setAttribute('aria-label', show ? 'Ocultar contraseña' : 'Mostrar contraseña'); i.focus(); }
+});
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target && (e.target.id === 'lgU' || e.target.id === 'lgP')) doGateLogin(); });
 document.addEventListener('click', async (e) => {
   const b = e.target.closest && e.target.closest('#btnCloudLogin, #btnCloudSync, #btnCloudName'); if (!b) return;
