@@ -591,7 +591,7 @@ body.measuring #panel{padding-top:6px}
           <small id="installHint">Para usarla como app: en Android abre el menú ⋮ del navegador → «Instalar app». En iPhone: botón Compartir → «Añadir a pantalla de inicio».</small>
         </div>
       </div>
-      <p class="about">Agromap · v1.22.2<br>Área calculada sobre el elipsoide WGS84. La precisión depende del GPS (normalmente ±3 a ±10 m en cada punto).</p>
+      <p class="about">Agromap · v1.23<br>Área calculada sobre el elipsoide WGS84. La precisión depende del GPS (normalmente ±3 a ±10 m en cada punto).</p>
     </div>
   </section>
 
@@ -817,8 +817,16 @@ function trashItems(list) {
   persistTrash(); updateTrashLabel();
 }
 function restoreFromTrash(ids) {
-  const set = new Set(ids), back = trash.filter((t) => set.has(t.id));
+  const set = new Set(ids), back = trash.filter((t) => set.has(t.id) && t.kind !== 'folder');
   let moved = 0;
+  // 1) carpetas eliminadas: se recrean y recuperan sus mediciones
+  trash.filter((t) => set.has(t.id) && t.kind === 'folder').forEach((t) => {
+    let f = folderById(t.id) || folders.find((x) => x.name.toLowerCase() === String(t.name).toLowerCase());
+    if (!f) { f = { id: t.id, name: t.name, color: t.color, created: t.created || Date.now(), owner: t.owner }; folders.push(f); }
+    (t.members || []).forEach((mid) => { const it = items.find((i) => i.id === mid); if (it) { it.folder = f.id; it.color = f.color || it.color; } });
+    moved++;
+  });
+  // 2) mediciones eliminadas
   back.forEach((t) => {
     if (items.some((i) => i.id === t.id)) return;
     const it = Object.assign({}, t); delete it._del; delete it._fname; delete it._fcolor;
@@ -831,6 +839,11 @@ function restoreFromTrash(ids) {
   trash = trash.filter((t) => !set.has(t.id));
   persistTrash(); persistItems(); persistFolders(); updateTrashLabel();
   return moved;
+}
+function trashFolder(f, memberIds) {
+  trash = trash.filter((t) => t.id !== f.id);
+  trash.push({ kind: 'folder', id: f.id, name: f.name, color: f.color || '', created: f.created || 0, owner: f.owner || '', members: memberIds, _del: Date.now() });
+  persistTrash(); updateTrashLabel();
 }
 function updateTrashLabel() { const el = document.getElementById('btnTrashTxt'); if (el) el.textContent = trash.length ? `Papelera (${trash.length})` : 'Papelera'; }
 
@@ -2461,8 +2474,9 @@ async function renameFolderFlow(f) {
 }
 async function deleteFolderFlow(f) {
   if (!isMine(f)) { toast('Esta carpeta es de otro usuario: solo puedes verla', 3000); return; }
-  const n = items.filter((i) => i.folder === f.id).length;
-  if (!(await confirmDlg('¿Eliminar carpeta?', `Se eliminará la carpeta «${f.name}».${n ? ` Sus ${n} medición(es) NO se borran: pasan a «Sin carpeta».` : ''}`, 'Eliminar carpeta', true))) return;
+  const memberIds = items.filter((i) => i.folder === f.id).map((i) => i.id), n = memberIds.length;
+  if (!(await confirmDlg('¿Eliminar carpeta?', `La carpeta «${f.name}» irá a la papelera${n ? ` con la lista de sus ${n} medición(es)` : ''}. Las mediciones NO se borran: pasan a «Sin carpeta». Si restauras la carpeta desde Ajustes → Papelera (${TRASH_DAYS} días), vuelven a ella.`, 'Eliminar carpeta', true))) return;
+  trashFolder(f, memberIds);
   items.forEach((i) => { if (i.folder === f.id) i.folder = null; });
   folders = folders.filter((x) => x.id !== f.id);
   persistItems(); persistFolders(); sel.clear(); drawSaved();
@@ -2883,10 +2897,15 @@ $('#btnDedup').addEventListener('click', () => {
 const daysLeft = (t) => Math.max(0, Math.ceil(((t._del || 0) + TRASH_DAYS * 864e5 - Date.now()) / 864e5));
 function renderTrash() {
   const body = $('#trashBody'), list = trash.slice().sort((a, b) => b._del - a._del);
-  $('#trashSub').textContent = list.length ? `${list.length} medición(es) · se borran del todo a los ${TRASH_DAYS} días` : `Se conserva ${TRASH_DAYS} días`;
+  const nF = list.filter((t) => t.kind === 'folder').length, nM = list.length - nF;
+  $('#trashSub').textContent = list.length ? `${[nM ? nM + ' medición(es)' : '', nF ? nF + ' carpeta(s)' : ''].filter(Boolean).join(' · ')} · se borran del todo a los ${TRASH_DAYS} días` : `Se conserva ${TRASH_DAYS} días`;
   $('#trashTools').hidden = !list.length;
   if (!list.length) { body.innerHTML = '<div id="trashEmpty"><div style="font-size:42px">🗑️</div><p><b>La papelera está vacía</b></p><p>Cuando elimines una medición, la encontrarás aquí durante 30 días para restaurarla.</p></div>'; return; }
   body.innerHTML = list.map((t) => {
+    if (t.kind === 'folder') return `<div class="trw" data-id="${t.id}"><b>📁 ${esc(t.name || 'Carpeta')}</b>
+      <small>Carpeta · ${(t.members || []).length} medición(es) para recuperar</small>
+      <small>Eliminada ${fmtDate(t._del)} · se borra en ${daysLeft(t)} día(s)</small>
+      <div class="ra"><button data-a="restore">Restaurar</button><button class="x" data-a="purge" aria-label="Borrar definitivamente">🗑</button></div></div>`;
     const isA = t.type === 'area', val = isA ? fmtArea(t.area || 0, settings.areaUnit) : fmtDist(t.length || 0, settings.distSystem);
     return `<div class="trw" data-id="${t.id}"><b>${esc(t.name || 'Sin nombre')}</b>
       <small>${val} · ${esc(t._fname || 'Sin carpeta')}</small>
@@ -2901,17 +2920,20 @@ $('#trashBody').addEventListener('click', async (e) => {
   const b = e.target.closest('button[data-a]'); if (!b) return;
   const row = b.closest('.trw'), id = row.dataset.id, t = trash.find((x) => x.id === id); if (!t) return;
   if (b.dataset.a === 'restore') {
-    if (restoreFromTrash([id])) { drawSaved(); renderList(); renderTrash(); toast(`«${t.name}» restaurada`, 2600); }
+    if (restoreFromTrash([id])) {
+      drawSaved(); renderList(); renderTrash();
+      toast(t.kind === 'folder' ? `Carpeta «${t.name}» restaurada con sus mediciones` : `«${t.name}» restaurada`, 2800);
+    }
   } else if (await confirmDlg('¿Borrar definitivamente?', `«${t.name}» se eliminará para siempre. No se podrá recuperar.`, 'Borrar', true)) {
     trash = trash.filter((x) => x.id !== id); persistTrash(); updateTrashLabel(); renderTrash();
   }
 });
 $('#trashRestoreAll').addEventListener('click', () => {
-  const n = restoreFromTrash(trash.map((t) => t.id)); drawSaved(); renderList(); renderTrash(); toast(`${n} medición(es) restauradas`, 2800);
+  const n = restoreFromTrash(trash.map((t) => t.id)); drawSaved(); renderList(); renderTrash(); toast(`${n} elemento(s) restaurados`, 2800);
 });
 $('#trashEmptyBtn').addEventListener('click', async () => {
   if (!trash.length) return;
-  if (await confirmDlg('¿Vaciar la papelera?', `Se eliminarán para siempre ${trash.length} medición(es). No se podrán recuperar.`, 'Vaciar', true)) { trash = []; persistTrash(); updateTrashLabel(); renderTrash(); }
+  if (await confirmDlg('¿Vaciar la papelera?', `Se eliminarán para siempre ${trash.length} elemento(s) (mediciones y carpetas). No se podrán recuperar.`, 'Vaciar', true)) { trash = []; persistTrash(); updateTrashLabel(); renderTrash(); }
 });
 updateTrashLabel();
 $('#btnWipe').addEventListener('click', async () => {
