@@ -233,6 +233,16 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .cacts svg.i{width:16px;height:16px}
 
 /* ajustes */
+.acc{background:#fff;border:1px solid var(--line);border-radius:14px;margin:0 0 10px;overflow:hidden}
+.acc>summary{list-style:none;display:flex;align-items:center;gap:12px;padding:14px;font-weight:700;font-size:15px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.acc>summary::-webkit-details-marker{display:none}
+.acc>summary .ai{font-size:20px;width:26px;text-align:center}
+.acc>summary .at{flex:1;min-width:0}
+.acc>summary .at small{display:block;font-weight:500;color:var(--mut);font-size:12px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acc>summary::after{content:'›';font-size:24px;line-height:1;color:var(--mut);transform:rotate(90deg);transition:transform .2s}
+.acc[open]>summary::after{transform:rotate(-90deg)}
+.acc[open]>summary{border-bottom:1px solid var(--line)}
+.acc>.group{border:0;border-radius:0}
 .sec{font-size:12px;font-weight:800;color:var(--mut);letter-spacing:.07em;text-transform:uppercase;margin:16px 4px 6px}
 .sec:first-child{margin-top:2px}
 .group{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
@@ -531,7 +541,7 @@ body.measuring #panel{padding-top:6px}
   <section id="viewSettings" class="view" hidden>
     <div class="vhead"><h2>Ajustes</h2><div class="sub">Se guarda en este dispositivo y en la nube</div></div>
     <div class="vbody">
-      <div class="sec">Mi cuenta y nube</div>
+      <details class="acc"><summary><span class="ai">👤</span><span class="at">Mi cuenta y nube<small id="accCloudSub">Iniciar sesión</small></span></summary>
       <div class="group">
         <div class="row col">
           <small id="cloudStatus"></small>
@@ -540,9 +550,8 @@ body.measuring #panel{padding-top:6px}
           <button class="btn ghost" id="btnCloudName" hidden>Cambiar mi nombre</button>
         </div>
         <label class="row sw" id="rowOnlyMine" hidden><span>Mostrar solo mis mediciones</span><input type="checkbox" data-set="onlyMine"></label>
-      </div>
-
-      <div class="sec">Medición</div>
+      </div></details>
+      <details class="acc"><summary><span class="ai">📏</span><span class="at">Medición<small>Unidades de área y distancia, GPS</small></span></summary>
       <div class="group">
         <label class="row"><span>Unidad de área</span>
           <select data-set="areaUnit">
@@ -554,9 +563,8 @@ body.measuring #panel{padding-top:6px}
         <label class="row"><span>Distancia entre puntos al caminar</span>
           <select data-set="minStep"><option value="2">2 m</option><option value="3">3 m</option><option value="5">5 m</option><option value="10">10 m</option></select></label>
         <label class="row sw"><span>Mantener pantalla encendida al caminar</span><input type="checkbox" data-set="keepAwake"></label>
-      </div>
-
-      <div class="sec">Mapa</div>
+      </div></details>
+      <details class="acc"><summary><span class="ai">🗺️</span><span class="at">Mapa<small>Satélite, nombres de lotes y mapas sin internet</small></span></summary>
       <div class="group">
         <label class="row"><span>Detalle máximo del satélite<small style="display:block;color:var(--mut);font-size:12px">Si ves «Map data not yet available», baja a 17</small></span>
           <select data-set="satZoom"><option value="16">Zoom 16 (seguro)</option><option value="17">Zoom 17 (recomendado)</option><option value="18">Zoom 18</option><option value="19">Zoom 19 (máximo)</option></select></label>
@@ -570,9 +578,8 @@ body.measuring #panel{padding-top:6px}
           <small id="tileInfo">Los mapas que ves con internet se guardan solos. Acerca el mapa a tu lote (zoom 15 o más) y descarga la zona antes de ir al campo.</small>
           <button class="btn ghost" id="btnClearTiles">Borrar mapas descargados</button>
         </div>
-      </div>
-
-      <div class="sec">Datos</div>
+      </div></details>
+      <details class="acc"><summary><span class="ai">💾</span><span class="at">Datos<small>Respaldo, importar, papelera y repetidas</small></span></summary>
       <div class="group">
         <div class="row col">
           <button class="btn" id="btnBackup"><svg class="i" style="width:18px;height:18px"><use href="#i-download"/></svg>Respaldar todo (.json)</button>
@@ -582,16 +589,15 @@ body.measuring #panel{padding-top:6px}
           <button class="btn ghost" id="btnWipe" style="color:var(--red)">Borrar todas las mediciones</button>
           <small id="storageInfo"></small>
         </div>
-      </div>
-
-      <div class="sec">Instalar</div>
+      </div></details>
+      <details class="acc"><summary><span class="ai">📲</span><span class="at">Instalar y versión<small>Instalar la app en este dispositivo</small></span></summary>
       <div class="group">
         <div class="row col">
           <button class="btn" id="btnInstall" hidden>Instalar la app en este dispositivo</button>
           <small id="installHint">Para usarla como app: en Android abre el menú ⋮ del navegador → «Instalar app». En iPhone: botón Compartir → «Añadir a pantalla de inicio».</small>
         </div>
-      </div>
-      <p class="about">Agromap · v1.23<br>Área calculada sobre el elipsoide WGS84. La precisión depende del GPS (normalmente ±3 a ±10 m en cada punto).</p>
+      </div></details>
+      <p class="about">Agromap · v1.24<br>Área calculada sobre el elipsoide WGS84. La precisión depende del GPS (normalmente ±3 a ±10 m en cada punto).</p>
     </div>
   </section>
 
@@ -1049,12 +1055,13 @@ cloud.last = LS.get('mp.lastSync', 0) || 0;
 function updateCloudUI() {
   applyGate();
   const st = document.getElementById('cloudStatus'); if (!st) return;
+  const accSub = document.getElementById('accCloudSub');
   const login = $('#btnCloudLogin'), syncB = $('#btnCloudSync'), nameB = $('#btnCloudName'), only = $('#rowOnlyMine');
-  if (!cloudConfigured()) { st.textContent = 'La nube aún no está configurada en esta app.'; login.hidden = true; syncB.hidden = true; nameB.hidden = true; only.hidden = true; return; }
+  if (!cloudConfigured()) { st.textContent = 'La nube aún no está configurada en esta app.'; if (accSub) accSub.textContent = 'No configurada'; login.hidden = true; syncB.hidden = true; nameB.hidden = true; only.hidden = true; return; }
   const on = !!cloud.session;
   login.hidden = !on; login.textContent = 'Cerrar sesión'; login.className = 'btn ghost';
   syncB.hidden = !on; nameB.hidden = !on; only.hidden = !on;
-  if (!on) { st.textContent = 'Inicia sesión para guardar tus mediciones en la nube y ver las de tu equipo.'; return; }
+  if (!on) { st.textContent = 'Inicia sesión para guardar tus mediciones en la nube y ver las de tu equipo.'; if (accSub) accSub.textContent = 'Sin sesión'; return; }
   const nm = cloud.profiles[myUid()] || cloud.session.user.email;
   let s = `Sesión de ${nm}. `;
   if (cloud.busy) s += 'Sincronizando…';
@@ -1063,6 +1070,7 @@ function updateCloudUI() {
   else if (cloud.pending) s += 'Hay cambios por subir…';
   else s += cloud.last ? `Todo sincronizado · ${fmtDate(cloud.last)}` : 'Sin sincronizar aún.';
   st.textContent = s;
+  if (accSub) accSub.textContent = nm + ' · ' + (cloud.busy ? 'sincronizando…' : cloud.err ? 'error al sincronizar' : !navigator.onLine ? 'sin internet' : cloud.pending ? 'cambios por subir' : 'sincronizado');
 }
 /* Pantalla de entrada obligatoria: sin sesión no se puede usar la app. La sesión se guarda y se renueva sola. */
 const gateNeeded = () => cloudConfigured() && !cloud.session;
@@ -3036,6 +3044,13 @@ applyInputMode();
 refreshQuote();
 drawSaved();
 netState();
+
+/* Ajustes: secciones plegables (solo una abierta a la vez) */
+$$('details.acc').forEach((d) => d.addEventListener('toggle', () => {
+  if (!d.open) return;
+  $$('details.acc').forEach((o) => { if (o !== d) o.open = false; });
+  setTimeout(() => d.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60);
+}));
 updateCloudUI();
 setTimeout(cloudSync, 1500);
 if (cloudOn()) setTimeout(() => { const n = myFirstName(); toast(`${saludoHora()}${n ? ', ' + n : ''} 👋`, 3200); }, 900);
